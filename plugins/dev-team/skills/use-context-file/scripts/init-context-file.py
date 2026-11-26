@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Initialise the dev-team context file at a given path.
 
-Usage: init-context-file.py <work-item-id> <context-file>
+Usage: init-context-file.py <work-item-id> <context-file> [--invocation-prompt <text>]
 
 Creates the file with default frontmatter if it does not already exist, with the
-merged project configuration embedded as its first section — computed once here so
+verbatim invocation prompt (if given) as its first body section and the merged
+project configuration embedded as its second — the latter computed once here so
 callers never need to invoke get-project-configuration themselves for a context file
 that already has one. Creates parent directories as needed. Exits non-zero on error.
 
-The embedded section uses the same `<!-- section:Project Configuration -->` sentinel
-and plain-JSON body that dev_team.py's PipelineContext reads and writes, so a context
-file is interchangeable regardless of which of the two ever creates it first.
+`--invocation-prompt` is optional and a no-op when the file already exists (it is only
+ever recorded the one time the file is created). Omit it for a context file created by
+a skill that isn't itself the top-level entry point for a user-invoked command — e.g. a
+skill resolving the context file mid-pipeline, where the invocation prompt was already
+recorded (or deliberately not available) at creation time.
+
+The Project Configuration section uses the same `<!-- section:Project Configuration -->`
+sentinel and plain-JSON body that dev_team.py's PipelineContext reads and writes, so a
+context file is interchangeable regardless of which of the two ever creates it first.
 """
 
 import datetime
@@ -29,11 +36,27 @@ from merge_config import YamlParseError, build_merged_config  # noqa: E402
 
 def main() -> None:
     if len(sys.argv) < 3:
-        print("Usage: init-context-file.py <work-item-id> <context-file>", file=sys.stderr)
+        print(
+            "Usage: init-context-file.py <work-item-id> <context-file> "
+            "[--invocation-prompt <text>]",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     work_item_id = sys.argv[1]
     context_path = Path(sys.argv[2]).expanduser()
+
+    invocation_prompt = ""
+    rest = sys.argv[3:]
+    if rest:
+        if len(rest) != 2 or rest[0] != "--invocation-prompt":
+            print(
+                "Usage: init-context-file.py <work-item-id> <context-file> "
+                "[--invocation-prompt <text>]",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        invocation_prompt = rest[1]
 
     if context_path.exists():
         return
@@ -48,6 +71,8 @@ def main() -> None:
     timestamp = datetime.datetime.now().isoformat()
     template = _TEMPLATE_PATH.read_text(encoding="utf-8")
     content = template.format(work_item_id=work_item_id, timestamp=timestamp)
+    if invocation_prompt:
+        content += f"\n<!-- section:Invocation -->\n\n{invocation_prompt.strip()}\n"
     content += (
         "\n<!-- section:Project Configuration -->\n\n"
         f"{json.dumps(config, indent=2)}\n"

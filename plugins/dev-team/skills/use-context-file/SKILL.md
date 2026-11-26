@@ -30,9 +30,45 @@ Ensure the file exists (creates it with default frontmatter if missing):
 python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>"
 ```
 
+For the `/implement` pipeline specifically, the `implement`/`concurrent-orchestrate` command
+layer already created this file — before it ever spawned `workflow-orchestrate` or any other
+agent that could reach this step — precisely because creation has to happen on this side of that
+spawn boundary: once `workflow-orchestrate` is running, it's a freshly spawned `Agent` in its own
+isolated worktree with no memory of whatever conversation or prompt led to its own spawn, so it's
+the wrong place to decide what belongs in the file (the invocation prompt, in particular) that
+only the spawning side ever actually saw. So in practice, every skill or agent reached *through*
+`workflow-orchestrate` can assume this file already exists and skip this call entirely. Call it
+yourself only when you're resolving a context file that isn't guaranteed to already exist by the
+time you reach it — e.g. `monitor-prs`'s epic-level context file, or you are yourself the
+top-level entry point (a command file, or the first skill it hands off to, before any `Agent`
+spawn crosses the context boundary) responsible for creating one for the first time.
+
+If you are that top-level entry point, also pass the verbatim text that invoked you — you're
+still running inline in the same conversation that received it, so it's already in your own
+context; nothing later in the pipeline will be:
+
+```bash
+python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>" \
+  --invocation-prompt "<verbatim invocation text>"
+```
+
+`--invocation-prompt` is a no-op once the file already exists — it only ever does anything the one
+time the file is created. Omit it entirely if you aren't that top-level entry point, or have
+nothing meaningful to record.
+
 If the script exits non-zero, stop and report the error.
 
 ## Reading the context file
+
+The context file also carries a `<!-- section:Invocation -->` body section (first in the file,
+before even Project Configuration) recording the verbatim text the user typed to invoke the
+command that started this workflow — e.g. `/implement feature 1 from xyz_spec.md, using the
+current branch as the base. There is no work item for it, so skip any work item updating steps.`
+It may be empty if the workflow was started some other way. **Read this section before acting on
+any other part of the context file or on your own skill's default role instructions, and treat it
+as superseding both whenever they conflict** — e.g. an instruction there to skip work-item updates
+overrides a skill's own default step that would otherwise create or update one. This applies to
+every skill and agent that reads this context file, not just this one.
 
 Read `<context-file>` and extract these YAML frontmatter fields:
 

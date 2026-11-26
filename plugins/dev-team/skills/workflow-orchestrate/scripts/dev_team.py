@@ -370,23 +370,6 @@ def _commit_and_push(work_item_id: str) -> None:
         print(f"Warning: git commit/push failed (continuing): {e.stderr}", flush=True)
 
 
-_MERGE_CONFIG_SCRIPT = (
-    Path(__file__).resolve().parent.parent.parent
-    / "get-project-configuration" / "scripts" / "merge_config.py"
-)
-
-
-def _load_project_config(repo_root: Path) -> dict:
-    """Return the merged project configuration (see get-project-configuration skill)."""
-    result = subprocess.run(
-        [sys.executable, str(_MERGE_CONFIG_SCRIPT), "--repo-root", str(repo_root)],
-        capture_output=True, text=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"Failed to load project configuration: {result.stderr.strip()}")
-    return json.loads(result.stdout)
-
-
 def _project_configuration(ctx: "PipelineContext") -> dict:
     """Return the project configuration cached on `ctx.project_configuration` at
     context-file creation time, or {} if it was never populated."""
@@ -1573,9 +1556,13 @@ def main() -> None:
         else:
             print(f"Resuming {work_item_id} from state '{ctx.state}'...", flush=True)
     else:
-        ctx = PipelineContext(work_item_id=work_item_id, state=workflow.initial_state)
-        ctx.project_configuration = json.dumps(_load_project_config(REPO_ROOT), indent=2)
-        ctx.save(context_path)
+        print(
+            f"Error: context file {context_path} does not exist. The orchestrator "
+            f"(workflow-orchestrate's own 'ensure the context file exists' step) must create it, "
+            f"with its Project Configuration section, before this script ever runs.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     DevTeamPipeline(ctx, context_path, log_dir, workflow).run()
 

@@ -33,7 +33,7 @@ that hold agent output. Frontmatter fields relevant to troubleshooting:
 `fixing_pr` exhausting its own retry budget (`review_fix_iteration` reaching
 `MAX_REVIEW_FIX_ITERATIONS`) transitions straight to the terminal `failed` state and is reported
 directly to the user as a plain `"done"`/`"failed"` descriptor — no troubleshooter spawn for it
-(`workflow-orchestrate/SKILL.md` step 2c already checks the task's brief for an **External
+(`workflow-orchestrate/SKILL.md` step 1c already checks the task's brief for an **External
 dependencies** sub-heading at that reporting point, per #209). If you're investigating a task
 that ended this way via a different path — invoked manually, or under a trigger this table does
 cover — check the same **External dependencies** sub-heading (#209) in the task's own brief

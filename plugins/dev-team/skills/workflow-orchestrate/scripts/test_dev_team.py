@@ -519,14 +519,9 @@ class TestProjectConfiguration:
 
 
 class TestProjectConfigurationHelper:
-    def test_uses_cached_value_without_calling_load_project_config(self, monkeypatch):
-        import dev_team
+    def test_uses_cached_value(self):
         from dev_team import PipelineContext, _project_configuration
 
-        def _fail(repo_root):
-            raise AssertionError("_load_project_config should not be called when cached")
-
-        monkeypatch.setattr(dev_team, "_load_project_config", _fail)
         ctx = PipelineContext(work_item_id="ADR-TEST", project_configuration='{"a": 1}')
 
         assert _project_configuration(ctx) == {"a": 1}
@@ -1323,10 +1318,6 @@ class TestValidateStepGetActions:
         import dev_team
         from dev_team import ValidateStep, _resolve_validation_script
 
-        def _fail(repo_root):
-            raise AssertionError("_load_project_config should not be called when cached")
-
-        monkeypatch.setattr(dev_team, "_load_project_config", _fail)
         monkeypatch.setattr(dev_team, "REPO_ROOT", tmp_path)
         config = {"validation": ["scripts/validate.sh"]}
         ctx, context_path = self._make_ctx(

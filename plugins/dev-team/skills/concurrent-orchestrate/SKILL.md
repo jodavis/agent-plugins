@@ -151,7 +151,14 @@ to bootstrap a branch yourself.
 
 For each `{task_id}` in `spawn`:
 
-1. Spawn a fresh, isolated `workflow-orchestrate` run in the background, so this loop isn't
+1. `workflow-orchestrate` runs as a freshly spawned `Agent` in its own isolated worktree — a
+   separate context with no memory of this session or anything in it — so resolve and create
+   `task_id`'s context file here, on this side of that spawn boundary, before spawning: use the
+   `use-context-file` skill to resolve `task_id`'s context file path, then ensure it exists. No
+   `--invocation-prompt` — there's no single top-level invocation text that describes one task
+   out of a whole target set the way there is for a plain single-task `/implement <key>`. Call
+   the result `<task_context_file>`.
+2. Spawn a fresh, isolated `workflow-orchestrate` run in the background, so this loop isn't
    blocked waiting on it before moving to the next task or the next poll:
    ```
    Agent(
@@ -159,14 +166,14 @@ For each `{task_id}` in `spawn`:
      isolation: "worktree",
      run_in_background: true,
      prompt: "Invoke the `workflow-orchestrate` skill with arguments:
-   --work-item-id <task_id> --workflow implement-task-plan"
+   --work-item-id <task_id> --workflow implement-task-plan --context-file <task_context_file>"
    )
    ```
-2. Once the spawn call returns its worktree path and branch, use the `use-context-file` skill
+3. Once the spawn call returns its worktree path and branch, use the `use-context-file` skill
    to record them into that task's context file as `worktree_path` / `worktree_branch` — the
    `Agent` tool only auto-cleans a worktree if the spawned agent made *no* changes, which never
    applies here, so this is what makes the worktree findable for cleanup later.
-3. Add `task_id` to this session's own in-session "live spawn handle" record — the same one
+4. Add `task_id` to this session's own in-session "live spawn handle" record — the same one
    steps 1 and 2d check before treating a `running` entry as unclaimed. Keep it only in this
    session's own memory, never written to any file, mirroring step 2e's own in-session record.
    This is what makes steps 1 and 2d's "not already held" check meaningful instead of vacuously

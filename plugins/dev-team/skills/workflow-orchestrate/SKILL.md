@@ -7,6 +7,12 @@ user-invocable: false
 
 - `--work-item-id` — the resolved work item identifier (e.g. `PROJ-123` or `Issue-444`)
 - `--workflow` — the pipeline filename stem (e.g. `implement-task-plan`)
+- `--context-file` — the work item's already-resolved context file path, already created by the
+  caller (via `use-context-file`) before spawning you. You neither compute this path nor create
+  this file yourself — you're a freshly spawned `Agent` in your own isolated worktree (see 0a
+  below), with no memory of whatever conversation or prompt led to this spawn, so you're not the
+  right place to decide what belongs in a file like the invocation prompt that only the caller
+  ever actually saw. You just consume the path.
 
 `<skill-dir>` below refers to this skill's own base directory — the "Base directory
 for this skill" path shown when this skill was invoked. Resolve it to that literal
@@ -25,7 +31,7 @@ appropriate agent for each step.
 - Take any action beyond what the JSON descriptor instructs
 
 **On any termination outside the normal `"done"` path** — an unhandled exception, a descriptor
-shape that matches none of step 2c's cases, a tool failure the troubleshooter loop doesn't cover,
+shape that matches none of step 1c's cases, a tool failure the troubleshooter loop doesn't cover,
 or any other condition this skill's prose doesn't explicitly name — report in as much detail as
 you can: what you were doing, the exact error/output you saw, and the state you're leaving
 things in. This session's own final message is the only record a caller (whether that's
@@ -77,17 +83,14 @@ If this reports nothing (a non-zero exit), stop immediately and report to the us
 `python3` is required but was not found on this system, rather than proceeding and failing on
 the first script invocation with a less obvious "command not found" error.
 
-### 1 — Compute context file path
+### 1 — Orchestration loop
 
-```bash
-python3 "<skill-dir>/scripts/get_context_path.py" "<work-item-id>"
-```
-
-### 2 — Orchestration loop
+`<context_file>` below is exactly the `--context-file` argument you were given — already
+resolved, already created, never recomputed or re-created here.
 
 Repeat the following until `action == "done"` or a terminal condition is reached.
 
-#### 2a — Run the step machine
+#### 1a — Run the step machine
 
 ```bash
 python3 -u <skill-dir>/scripts/dev_team.py <work-item-id> \
@@ -97,7 +100,7 @@ python3 -u <skill-dir>/scripts/dev_team.py <work-item-id> \
 
 Capture all stdout. The last JSON array on stdout is the action descriptor list.
 
-#### 2b — Parse the descriptor array
+#### 1b — Parse the descriptor array
 
 Display any non-JSON stdout lines as status updates to the user.
 
@@ -106,7 +109,7 @@ Extract the last line from stdout that is a valid JSON array (starts with `[`).
 If the descriptors contain any `"message"` fields, use them to describe to the user
 what work is being done before spawning the next agents.
 
-#### 2c — Branch on action
+#### 1c — Branch on action
 
 Let `descriptors` be the parsed JSON array. The array always has at least one item.
 
@@ -182,7 +185,7 @@ the troubleshooter itself returns `"terminate"` do you fall back to stopping and
 full detail per this skill's Role section above: the raw `descriptors` JSON, what shape you
 expected, and why it didn't match.
 
-### 3 — Error handling
+### 2 — Error handling
 
 If `dev_team.py` exits with a non-zero code, run the troubleshooter agent (see below).
 

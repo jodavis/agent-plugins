@@ -34,6 +34,7 @@ class PipelineContext:
     added_to_stack: bool = field(default=False, metadata=FRONTMATTER_FIELD)
     hook_phase: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_trigger: str = field(default="", metadata=FRONTMATTER_FIELD)
+    invocation_prompt: str = ""
     project_configuration: str = ""
     started: datetime.datetime = field(default_factory=datetime.datetime.now, metadata=FRONTMATTER_FIELD)
     last_updated: datetime.datetime = field(default_factory=datetime.datetime.now, metadata=FRONTMATTER_FIELD)
@@ -85,6 +86,9 @@ class PipelineContext:
             f"# {self.work_item_id} Dev Team Context",
             "",
         ]
+
+        if self.invocation_prompt:
+            lines += ["<!-- section:Invocation -->", "", self.invocation_prompt.strip(), ""]
 
         if self.project_configuration:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
@@ -194,6 +198,7 @@ class PipelineContext:
         ctx.extra_frontmatter = {
             k: v for k, v in meta.items() if k not in KNOWN_FRONTMATTER_KEYS
         }
+        ctx.invocation_prompt = sections.get("Invocation", "")
         ctx.project_configuration = sections.get("Project Configuration", "")
         ctx.workspace_setup = sections.get("Workspace Setup", "")
         ctx.brief = sections.get("Researcher Brief", "")
