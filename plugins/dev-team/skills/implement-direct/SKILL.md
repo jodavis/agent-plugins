@@ -3,15 +3,10 @@ name: implement-direct
 user-invocable: false
 ---
 
-## Two callers, same implementation steps, different final step
+## Caller
 
-- **Standalone** — invoked directly by `implement-task`'s dispatcher for a Wrapper or
-  Orchestrator component. Follow steps 1–3 below, then commit in step 4 — one commit for this
-  component.
-- **Tier 2 `resolve_directly`** — invoked from `implement-tdd`'s step 4 while resolving an
-  escalation for a Testable component. Follow steps 1–3 below, then pass the optional
-  `skip-commit` argument so step 4 stages instead of committing. `implement-tdd` still owns the
-  single commit for that component once `tdd-tester` reports `done`.
+Invoked directly by `implement-task`'s dispatcher for a Wrapper or Orchestrator component. Follow
+steps 1–3 below, then commit in step 4 — one commit for this component.
 
 ## Steps
 
@@ -42,18 +37,12 @@ project. An incremental build (never a clean rebuild); a test run scoped to just
 (the new integration test for an Orchestrator, or a targeted manual/visual check for a Wrapper),
 never the full project suite.
 
-Fix any build errors or test failures before proceeding to step 4 — never commit or stage a
-component that doesn't build cleanly or pass its own test(s).
+Fix any build errors or test failures before proceeding to step 4 — never commit a component that
+doesn't build cleanly or pass its own test(s).
 
-### 4 — Commit or stage
+### 4 — Commit
 
-- **No `skip-commit` argument** (standalone dispatcher call): use `commit-changes` with message
-  `<work-item-id>: <short description>`.
-- **`skip-commit` argument present** (Tier 2 `resolve_directly` reuse from `implement-tdd`):
-  stage the change (`git add -A`, or the target project's VCS equivalent) and stop — do not
-  commit. Control returns to `implement-tdd`'s step 4, which continues the loop from its own
-  step 6 (refactor turn) itself; the single commit for that component still happens later, in
-  `implement-tdd`'s step 7.
+Use `commit-changes` with message `<work-item-id>: <short description>`.
 
 ## Self-review notes for the holistic review
 
@@ -72,4 +61,4 @@ intentional, tier-appropriate choice as a gap:
 - `tdd-practices` — AAA structure and naming convention practice rules, reused by name for the
   Orchestrator's integration test
 - `code-change-expectations` — build/test command convention, scoped to this component
-- `commit-changes` — the standalone caller's single commit for this component
+- `commit-changes` — the single commit for this component in step 4
