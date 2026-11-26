@@ -48,6 +48,7 @@ class PipelineContext:
     signoff_research: str = ""
     signoff_build_result: str = ""
     validate_result: str = ""
+    refactor_summary: str = ""
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()
@@ -121,6 +122,9 @@ class PipelineContext:
 
         if self.validate_result:
             lines += ["<!-- section:Validate Result -->", "", self.validate_result.strip(), ""]
+
+        if self.refactor_summary:
+            lines += ["<!-- section:Refactor Summary -->", "", self.refactor_summary.strip(), ""]
 
         log_links = []
         if self.build_log:
@@ -208,6 +212,7 @@ class PipelineContext:
         ctx.signoff_research = sections.get("Signoff Research", "")
         ctx.signoff_build_result = sections.get("Signoff Build Result", "")
         ctx.validate_result = sections.get("Validate Result", "")
+        ctx.refactor_summary = sections.get("Refactor Summary", "")
         if "Implementation Summary" in sections:
             ctx.work_summaries = [sections["Implementation Summary"]]
             i = 1

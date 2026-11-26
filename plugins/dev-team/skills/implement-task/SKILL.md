@@ -23,13 +23,9 @@ If the returned brief is empty, stop and report:
 
 > No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
 
-### 3 — Load developer standards
+**IMPORTANT**: In this workflow, full validation is the responsibility of another agent. Build and test only the code you modified — do not run the full validation suite. Coding-convention and design-quality compliance is also the responsibility of another agent (the refactoring step that follows); focus on making the brief's exit criteria work.
 
-Use the `developer-standards` skill to load code guidelines and quality gates.
-
-**IMPORTANT**: In this workflow, full validation is the responsibility of another agent. Build and test only the code you modified — do not run the full validation suite.
-
-### 4 — Understand the task
+### 3 — Understand the task
 
 Read the task brief in full. Identify:
 
@@ -37,13 +33,13 @@ Read the task brief in full. Identify:
 - Files to create or modify, and the design decisions that constrain each
 - Existing utilities, base classes, and patterns to reuse (the brief will call these out)
 - Whether the brief has a **Components in scope** section, and if so, the components it lists
-  and their dependency order (see step 6)
+  and their dependency order (see step 5)
 
 If anything in the brief is ambiguous and the ambiguity would affect correctness, note it in your work summary and resolve it conservatively.
 
-### 5 — Write E2E scenarios first
+### 4 — Write E2E scenarios first
 
-**Skip this step (go straight to step 6) when the brief's Components in scope section is present
+**Skip this step (go straight to step 5) when the brief's Components in scope section is present
 and every listed component is tier `Testable`** — E2E scenarios exercise externally-observable
 behavior, which only a `Wrapper` or `Orchestrator` component introduces; a Testable-only task
 (e.g. an internal refactor with no new entry point) has nothing new for one to exercise. Don't
@@ -54,7 +50,7 @@ Otherwise, use the `behavior-driven-development` skill's step 1, by name: write 
 covering the exit criteria before any implementation exists, run them, and confirm they fail for
 the right reason.
 
-### 6 — Dispatch declared components
+### 5 — Dispatch declared components
 
 If the task brief's **Components in scope** section lists one or more components, dispatch each
 one to its own implementation skill, in the dependency order the list already reflects:
@@ -69,9 +65,9 @@ component handled this way.
 
 If the Components in scope section is absent entirely, or present but explicitly empty
 (`write-task-brief`'s `(none — this task touches no classified components)` convention), there
-is nothing to dispatch here — go straight to step 7.
+is nothing to dispatch here — go straight to step 6.
 
-### 7 — Triage leftover work
+### 6 — Triage leftover work
 
 After every declared component (if any) is dispatched, check the exit criteria against what's
 actually been built so far. Run this step every time — never skip it just because a components
@@ -91,25 +87,24 @@ in scope section at all — falls into one of two buckets:
   taxonomy (illustrative, not exhaustive — recognize non-component-shaped work rather than
   matching it against a checklist). Implement this directly: no `component-taxonomy` call, no
   TDD loop, no dedicated commit. Stage it (`git add -A`, or the target project's VCS equivalent)
-  and leave it for the final commit in step 10.
+  and leave it for the final commit in step 9.
 
-### 8 — Confirm E2E scenarios pass
+### 7 — Confirm E2E scenarios pass
 
-Skip this step under the same condition step 5 was skipped (Components in scope present and
-every listed component is tier `Testable`) — there are no new scenarios from step 5 to confirm.
+Skip this step under the same condition step 4 was skipped (Components in scope present and
+every listed component is tier `Testable`) — there are no new scenarios from step 4 to confirm.
 
 Otherwise, use the `behavior-driven-development` skill's step 2, by name: run the full
 new-scenario suite and confirm all new scenarios pass.
 
-### 9 — Self-review
+### 8 — Self-review
 
 Review the diff as if you were doing a code review. This covers the cumulative diff across every
-per-component commit made for this task in steps 6–7, plus whatever non-component-shaped work is
-staged but not yet committed from step 7 — not just one flow's output:
+per-component commit made for this task in steps 5–6, plus whatever non-component-shaped work is
+staged but not yet committed from step 6 — not just one flow's output:
 
 - Does every exit criterion have demonstrable coverage (code + test)?
 - Are there missing test cases (branches, error paths, invalid inputs)?
-- Do all files follow the standards loaded in step 3?
 - Is there any scope creep — changes not required by the brief?
 - For each dispatched or ad hoc component, was its tier-appropriate test expectation honored — no
   dedicated test for a `Wrapper` (expected, not a gap), a narrow primary-scenario integration
@@ -117,18 +112,18 @@ staged but not yet committed from step 7 — not just one flow's output:
   component? Treat a `Wrapper`'s absent test, and an `Orchestrator`'s narrower-than-Testable
   coverage, as expected per `implement-direct`'s own self-review notes — not gaps to flag.
 
-Fix anything this review surfaces before continuing to step 10 — a review finding must not be
+Fix anything this review surfaces before continuing to step 9 — a review finding must not be
 left for the final commit to paper over silently.
 
-### 10 — Final commit
+### 9 — Final commit
 
 Use the `commit-changes` skill to make one final commit covering: any non-component-shaped work
-staged in step 7, plus any fix step 9's self-review required. Skip this step only when there is
+staged in step 6, plus any fix step 8's self-review required. Skip this step only when there is
 genuinely nothing left to commit — every exit criterion was already satisfied by classified or ad
-hoc components, and step 9 found nothing to fix. Never skip it just because a Components in scope
-list was non-empty — the per-component commits from steps 6–7 are unaffected either way.
+hoc components, and step 8 found nothing to fix. Never skip it just because a Components in scope
+list was non-empty — the per-component commits from steps 5–6 are unaffected either way.
 
-### 11 — Report
+### 10 — Report
 
 Compose a work summary as structured prose:
 
@@ -146,20 +141,20 @@ Feature file path(s) and scenario title(s) for all new or modified Gherkin scena
 
 **Known ambiguities**
 Any ambiguity notes recorded while implementing a component (declared or ad hoc) or during this
-skill's own step 7 triage, for human review after the fact. Omit this section if there are none.
+skill's own step 6 triage, for human review after the fact. Omit this section if there are none.
 
 Use the `write-scratch-deliverable` skill to write this summary in place of returning it as chat
 text.
 
 ## Skills
 
-- `behavior-driven-development` — the E2E-first wrapper (step 5) and E2E-confirm wrapper
-  (step 8)
-- `component-taxonomy` — ad hoc classification of component-shaped but uncaptured work in
-  step 7
-- `implement-direct` — dispatch target for `Wrapper`/`Orchestrator` components, declared
-  (step 6) or ad hoc (step 7)
-- `implement-tdd` — dispatch target for `Testable` components, declared (step 6) or ad hoc
+- `behavior-driven-development` — the E2E-first wrapper (step 4) and E2E-confirm wrapper
   (step 7)
-- `commit-changes` — the one final commit in step 10, covering non-component-shaped work plus
+- `component-taxonomy` — ad hoc classification of component-shaped but uncaptured work in
+  step 6
+- `implement-direct` — dispatch target for `Wrapper`/`Orchestrator` components, declared
+  (step 5) or ad hoc (step 6)
+- `implement-tdd` — dispatch target for `Testable` components, declared (step 5) or ad hoc
+  (step 6)
+- `commit-changes` — the one final commit in step 9, covering non-component-shaped work plus
   review fixups

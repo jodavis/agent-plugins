@@ -24,7 +24,7 @@ project.
 
 | Skill | Called by | What it does | Stub behavior |
 |---|---|---|---|
-| `developer-standards` | code-change-expectations, fix-draft, fix-pr, implement-task, review, review-sign-off | Loads code guidelines and quality gates | Reads CONTRIBUTING.md, CLAUDE.md, and all `.editorconfig` rules |
+| `developer-standards` | fix-draft, fix-pr, refactor-task, review, review-sign-off | Loads code guidelines and quality gates | Reads CONTRIBUTING.md, CLAUDE.md, and all `.editorconfig` rules |
 | `find-repo-documentation` | plan-task, researcher-dev-spec-review, researcher-design-review, review, dev-spec-first-draft, design-first-draft | Discovers and reads architecture docs relevant to the task | Searches `docs/`, `doc/`, and root-level Markdown files |
 | `write-repo-documentation` | write-design-spec flow, write-dev-spec flow | Establishes doc naming, file location, and required sections | Follows existing doc conventions in the repo |
 | `identify-project-work-items` | plan-task, review, and others | Resolves work-item-id and work-item-type from user input | Asks the user what work item to work on |

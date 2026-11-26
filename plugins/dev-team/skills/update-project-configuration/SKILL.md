@@ -190,7 +190,8 @@ Available `<trigger>` values per event (a step whose trigger isn't listed here â
 | Event | Triggers |
 |---|---|
 | `debug` | `debug_done`, `reproduction_failed` |
-| `implement` | `impl_done` |
+| `implement` | `build_done` |
+| `refactor` | `refactor_done` |
 | `validate` | `clean`, `build_failed` |
 | `review` | `approved`, `changes_requested` |
 | `signoff` | `approved`, `changes_requested` |

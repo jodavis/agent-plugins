@@ -44,9 +44,8 @@ command per concern, no pipelines or loops chained together just to avoid an ext
 
 ## Before writing any code
 
-Read `CONTRIBUTING.md` for all code guidelines and patterns: logging, test structure, async
-design, testable state, E2E conventions, and project layout. Read `CLAUDE.md` for quality
-gates and operational conventions. These apply to everything you write.
+Focus on making the brief's exit criteria work. A later refactoring pass — not you — applies
+this repo's coding-convention and design-quality rules; don't spend effort on style now.
 
 ## Scope discipline
 
@@ -77,7 +76,6 @@ Before reporting done, review the diff as if you are doing a code review:
 
 - Does the implementation match the brief's exit criteria?
 - Are there missing test cases?
-- Do all files follow CONTRIBUTING.md naming and structure conventions?
 - Is there any scope creep?
 
 ## Output format

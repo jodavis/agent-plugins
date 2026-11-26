@@ -585,8 +585,8 @@ class PlanStep(Step):
         return "ready"
 
 
-class ImplementStep(Step):
-    handles = "implementing"
+class BuildStep(Step):
+    handles = "building"
     EVENT_NAME = "implement"
 
     _PENDING_KEY = "implement"
@@ -601,7 +601,7 @@ class ImplementStep(Step):
             return []
         return [{
             "action": "spawn_agent",
-            "message": "Task brief is ready. Developer is now implementing.",
+            "message": "Task brief is ready. Developer is now building.",
             "agent": "dev-team:developer",
             "skill": "implement-task",
             "args": ctx.work_item_id,
@@ -615,13 +615,55 @@ class ImplementStep(Step):
         ctx = self._ctx
         if ctx.work_summaries:
             _handle_agent_success(ctx)
-            return "impl_done"
+            return "build_done"
         _handle_agent_failure(ctx)
         _check_and_trigger_troubleshooter(
             "consecutive_failures", CONSECUTIVE_FAILURES_THRESHOLD,
             ctx.consecutive_failures, ctx, self._context_path,
         )
-        return "impl_done"
+        return "build_done"
+
+
+class RefactorStep(Step):
+    handles = "refactoring"
+    EVENT_NAME = "refactor"
+
+    _PENDING_KEY = "refactor"
+
+    def __init__(self, ctx: "PipelineContext", context_path: Path) -> None:
+        self._ctx = ctx
+        self._context_path = context_path
+
+    def get_actions(self) -> list[dict]:
+        ctx = self._ctx
+        if ctx.refactor_summary:
+            return []
+        read_sections = ["Researcher Brief", "Implementation Summary"]
+        for i in range(1, len(ctx.work_summaries)):
+            read_sections.append(f"Fix {i}")
+        return [{
+            "action": "spawn_agent",
+            "message": "Code is working. Refactorer is applying design and coding conventions.",
+            "agent": "dev-team:refactorer",
+            "skill": "refactor-task",
+            "args": ctx.work_item_id,
+            "context_file": str(self._context_path),
+            "read_sections": read_sections,
+            "write_section": "Refactor Summary",
+            "result_format": "success | failed",
+        }]
+
+    def handle_results(self) -> str:
+        ctx = self._ctx
+        if ctx.refactor_summary:
+            _handle_agent_success(ctx)
+            return "refactor_done"
+        _handle_agent_failure(ctx)
+        _check_and_trigger_troubleshooter(
+            "consecutive_failures", CONSECUTIVE_FAILURES_THRESHOLD,
+            ctx.consecutive_failures, ctx, self._context_path,
+        )
+        return "refactor_done"
 
 
 class ValidateStep(Step):
@@ -714,6 +756,8 @@ class CreatePrStep(Step):
         read_sections = ["Researcher Brief", "Implementation Summary"]
         for i in range(1, len(ctx.work_summaries)):
             read_sections.append(f"Fix {i}")
+        if ctx.refactor_summary:
+            read_sections.append("Refactor Summary")
         return [{
             "action": "spawn_agent",
             "message": "Implementation complete. Developer is creating a pull request.",
@@ -1053,6 +1097,8 @@ class FixStep(Step):
             read_sections.append("Implementation Summary")
         for i in range(1, len(ctx.work_summaries)):
             read_sections.append(f"Fix {i}")
+        if ctx.refactor_summary:
+            read_sections.append("Refactor Summary")
         return [{
             "action": "spawn_agent",
             "message": (
@@ -1177,7 +1223,8 @@ class DevTeamPipeline:
         self.step_handlers: dict[str, Step] = {
             "spec-finding": FindSpecStep(ctx),
             "planning": PlanStep(ctx, context_path),
-            "implementing": ImplementStep(ctx, context_path),
+            "building": BuildStep(ctx, context_path),
+            "refactoring": RefactorStep(ctx, context_path),
             "validating": ValidateStep(ctx, context_path, log_dir),
             "fixing": FixStep(ctx, context_path),
             "creating_pr": CreatePrStep(ctx, context_path),

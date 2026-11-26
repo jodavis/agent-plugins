@@ -28,6 +28,6 @@ never a rewritten Arrange or Act on an existing one.
 
 ### Naming convention
 
-Default to `<Component>_<Scenario>_<ExpectedResult>` for test names. Use the
-`developer-standards` skill to check whether the target project documents its own test naming
-convention; when it does, that convention takes precedence over this default.
+Default to `<Component>_<Scenario>_<ExpectedResult>` for test names. Reconciling this to a
+project's own documented naming convention (via `developer-standards`) is the refactoring step's
+job, not this one's.

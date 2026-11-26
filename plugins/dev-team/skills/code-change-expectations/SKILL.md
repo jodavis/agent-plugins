@@ -34,4 +34,3 @@ Before returning a work summary or fix summary, review the diff as if you were t
   asserted — the same as any other observable behavior? (Not required when the member is
   branch-free.)
 - Is there any scope creep — changes not required by the task?
-- Do all files follow the code guidelines from `developer-standards`?
