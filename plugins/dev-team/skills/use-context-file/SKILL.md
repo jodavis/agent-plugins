@@ -30,22 +30,18 @@ Ensure the file exists (creates it with default frontmatter if missing):
 python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>"
 ```
 
-For the `/implement` pipeline specifically, the `implement`/`concurrent-orchestrate` command
-layer already created this file — before it ever spawned `workflow-orchestrate` or any other
-agent that could reach this step — precisely because creation has to happen on this side of that
-spawn boundary: once `workflow-orchestrate` is running, it's a freshly spawned `Agent` in its own
-isolated worktree with no memory of whatever conversation or prompt led to its own spawn, so it's
-the wrong place to decide what belongs in the file (the invocation prompt, in particular) that
-only the spawning side ever actually saw. So in practice, every skill or agent reached *through*
-`workflow-orchestrate` can assume this file already exists and skip this call entirely. Call it
-yourself only when you're resolving a context file that isn't guaranteed to already exist by the
-time you reach it — e.g. `monitor-prs`'s epic-level context file, or you are yourself the
-top-level entry point (a command file, or the first skill it hands off to, before any `Agent`
-spawn crosses the context boundary) responsible for creating one for the first time.
+For the `/implement` pipeline specifically, `workflow-orchestrate` already created this file —
+before it ever spawned the `dev-team:orchestrator` agent that actually drives the pipeline — so
+every skill or agent reached *through* that spawn (including the orchestration loop itself) can
+assume this file already exists and skip this call entirely. Call it yourself only when you're
+resolving a context file that isn't guaranteed to already exist by the time you reach it — e.g.
+`monitor-prs`'s epic-level context file, or `workflow-orchestrate` itself, which is the one place
+responsible for creating a work item's context file in the first place.
 
-If you are that top-level entry point, also pass the verbatim text that invoked you — you're
-still running inline in the same conversation that received it, so it's already in your own
-context; nothing later in the pipeline will be:
+`workflow-orchestrate` is also the one place that passes the verbatim invocation text, since it's
+the only caller of this step that's still running inline in the same conversation that received
+it — once a work item's pipeline is handed off to its own `dev-team:orchestrator` spawn, nothing
+later ever has that conversation in context again:
 
 ```bash
 python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>" \
@@ -53,8 +49,9 @@ python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-fi
 ```
 
 `--invocation-prompt` is a no-op once the file already exists — it only ever does anything the one
-time the file is created. Omit it entirely if you aren't that top-level entry point, or have
-nothing meaningful to record.
+time the file is created. Omit it entirely unless you are `workflow-orchestrate` itself with a
+genuine single top-level invocation to record (it omits this too for a task spawned out of
+`concurrent-orchestrate`'s own fan-out — see `workflow-orchestrate/SKILL.md` step 1).
 
 If the script exits non-zero, stop and report the error.
 

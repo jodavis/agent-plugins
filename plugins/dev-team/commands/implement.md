@@ -9,15 +9,6 @@ $ARGUMENTS
 
 ## Steps
 
-### 0 — Record the verbatim invocation
-
-Before parsing anything, note `<invocation-prompt>` = the literal text of this command as the
-user typed it, including the leading `/implement` (e.g. `/implement feature 1 from xyz_spec.md,
-using the current branch as the base. There is no work item for it, so skip any work item
-updating steps.`). Step 2 passes this through unchanged — it becomes the context file's first
-section and supersedes every other step's own default instructions wherever it conflicts with
-them (see `use-context-file`).
-
 ### 1 — Parse the argument
 
 Check the arguments, in order:
@@ -40,15 +31,12 @@ Check the arguments, in order:
 
 ### 2 — Run the single-task workflow
 
-`workflow-orchestrate` runs as a freshly spawned `Agent` in its own isolated worktree (per its own
-preflight check) — a separate context with no memory of this conversation or `<invocation-prompt>`
-from step 0. So resolve and create the context file here, on this side of that spawn boundary,
-while `<invocation-prompt>` is still something you actually have:
+Invoke the `workflow-orchestrate` skill with arguments:
+`--work-item-id <work-item-id> --workflow implement-task-plan`
 
-1. Use the `use-context-file` skill to resolve `<work-item-id>`'s context file path, then ensure
-   it exists, passing `--invocation-prompt "<invocation-prompt>"`. Call the result `<context_file>`.
-2. Invoke the `workflow-orchestrate` skill with arguments:
-   `--work-item-id <work-item-id> --workflow implement-task-plan --context-file <context_file>`
+`workflow-orchestrate` runs inline, in this same conversation — it finds this command's own
+verbatim invocation text itself (to record on the context file) and records it there; nothing
+here needs to compute or pass it along.
 
 Then stop.
 
@@ -57,6 +45,6 @@ Then stop.
 Invoke the `concurrent-orchestrate` skill with arguments:
 `--target-mode <up-to|list> --target <key, or comma-separated keys>`
 
-`<invocation-prompt>` from step 0 is not currently threaded through this path — each target task
-gets its own task-specific brief rather than one shared top-level prompt, and deciding how (or
-whether) the two should combine is a separate design question from this one.
+This command's own invocation text is not threaded through this path — each target task gets its
+own task-specific brief rather than one shared top-level prompt, and deciding how (or whether)
+the two should combine is a separate design question from this one.

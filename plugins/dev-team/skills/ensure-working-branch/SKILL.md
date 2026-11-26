@@ -47,9 +47,12 @@ can silently reuse a stale worktree/branch on an 8-hex-char ID-prefix collision 
 worktree at this point means it isn't the fresh one this task expects.
 
 (A properly isolated worktree never sees another concurrent session's `.claude/worktrees/`
-bookkeeping — that only shows up when this check is run from the main checkout instead. See
-`workflow-orchestrate`'s own preflight check, which stops before this skill would ever run in
-that situation.)
+bookkeeping — that only shows up when this check is run from the main checkout instead. This
+skill only ever runs inside the `dev-team:orchestrator` agent's own isolated worktree — spawned
+that way unconditionally by `workflow-orchestrate` — so reaching the main checkout here would
+mean that guarantee broke somewhere upstream, not that this skill was invoked incorrectly; see
+`workflow-orchestrate/references/orchestration-loop.md` step 0a for the equivalent check at that
+layer.)
 
 ### 2 — Check the context file for already-known values
 

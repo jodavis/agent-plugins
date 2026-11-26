@@ -46,9 +46,9 @@ and stopping on `"complete"` or `"blocked"`.
 - Compute the target task set, a task's eligibility, the concurrency cap, or whether the epic's
   spec branch exists yet, yourself — `concurrent_schedule.py` owns all of that
 - Fix build errors, test failures, or code review comments yourself
-- Invoke agent skills directly (other than spawning `workflow-orchestrate` itself, unmodified,
-  per task, and `dev-team:monitor-prs` once per epic — the moment the first task in that epic's
-  target set reaches hand-off, not once per task)
+- Invoke agent skills directly (other than invoking `workflow-orchestrate` itself, unmodified,
+  per task, and spawning `dev-team:monitor-prs` once per epic — the moment the first task in that
+  epic's target set reaches hand-off, not once per task)
 - Edit source files or test files
 - Take any action beyond what the script's JSON descriptor instructs
 
@@ -151,29 +151,19 @@ to bootstrap a branch yourself.
 
 For each `{task_id}` in `spawn`:
 
-1. `workflow-orchestrate` runs as a freshly spawned `Agent` in its own isolated worktree — a
-   separate context with no memory of this session or anything in it — so resolve and create
-   `task_id`'s context file here, on this side of that spawn boundary, before spawning: use the
-   `use-context-file` skill to resolve `task_id`'s context file path, then ensure it exists. No
-   `--invocation-prompt` — there's no single top-level invocation text that describes one task
-   out of a whole target set the way there is for a plain single-task `/implement <key>`. Call
-   the result `<task_context_file>`.
-2. Spawn a fresh, isolated `workflow-orchestrate` run in the background, so this loop isn't
-   blocked waiting on it before moving to the next task or the next poll:
-   ```
-   Agent(
-     subagent_type: "claude",
-     isolation: "worktree",
-     run_in_background: true,
-     prompt: "Invoke the `workflow-orchestrate` skill with arguments:
-   --work-item-id <task_id> --workflow implement-task-plan --context-file <task_context_file>"
-   )
-   ```
-3. Once the spawn call returns its worktree path and branch, use the `use-context-file` skill
-   to record them into that task's context file as `worktree_path` / `worktree_branch` — the
-   `Agent` tool only auto-cleans a worktree if the spawned agent made *no* changes, which never
-   applies here, so this is what makes the worktree findable for cleanup later.
-4. Add `task_id` to this session's own in-session "live spawn handle" record — the same one
+1. Invoke the `workflow-orchestrate` skill with arguments:
+   `--work-item-id <task_id> --workflow implement-task-plan --background`
+   It resolves/creates `task_id`'s own context file itself (no invocation prompt recorded — see
+   its own step 1 for why: there's no single top-level invocation text that describes one task
+   out of a whole target set the way there is for a plain single-task `/implement <key>`), spawns
+   the isolated `dev-team:orchestrator` run in the background so this loop isn't blocked waiting
+   on it before moving to the next task or the next poll, and returns immediately with that run's
+   worktree path and branch.
+2. Use the `use-context-file` skill to record the returned path/branch into that task's context
+   file as `worktree_path` / `worktree_branch` — the `Agent` tool only auto-cleans a worktree if
+   the spawned agent made *no* changes, which never applies here, so this is what makes the
+   worktree findable for cleanup later.
+3. Add `task_id` to this session's own in-session "live spawn handle" record — the same one
    steps 1 and 2d check before treating a `running` entry as unclaimed. Keep it only in this
    session's own memory, never written to any file, mirroring step 2e's own in-session record.
    This is what makes steps 1 and 2d's "not already held" check meaningful instead of vacuously
@@ -220,7 +210,7 @@ re-triggers this step for one). This record is keyed by epic_id, not task_id —
 `dev-team:monitor-prs` is spawned once per epic, the moment the *first* task in that epic's
 target set reaches hand-off, not once per task.
 
-A spawned pipeline finishing successfully (step 2c's `workflow-orchestrate` `Agent` session
+A spawned pipeline finishing successfully (step 2c's `dev-team:orchestrator` `Agent` session
 reporting success) means that task's own state machine transitioned `handoff → done` in one
 pass — there is no separately observable "reached hand-off" event apart from that session
 finishing successfully. For each task_id whose spawned pipeline the step 2d trigger just
@@ -270,8 +260,9 @@ reported as finished *successfully*:
    anything for it. If it's already in your in-session record, this epic already has a monitor
    running; skip the rest of this step for this task_id.
 4. Otherwise, spawn `dev-team:monitor-prs` for the epic as a **local background `Agent`**
-   (`run_in_background: true`, not a cloud routine), mirroring the exact spawn pattern step 2c
-   already uses for `workflow-orchestrate` itself:
+   (`run_in_background: true`, not a cloud routine) — this is a direct `Agent` spawn you make
+   yourself (unlike step 2c's task spawns, which go through the `workflow-orchestrate` skill
+   instead of a raw `Agent` call), since there's no equivalent wrapper skill for `monitor-prs`:
    ```
    Agent(
      subagent_type: "claude",
@@ -317,7 +308,8 @@ Agent(
 ```
 
 Handle the outcome (a JSON object with `action` field), identically to how
-`workflow-orchestrate`'s own "Running the troubleshooter agent" section handles it:
+`workflow-orchestrate/references/orchestration-loop.md`'s own "Running the troubleshooter agent"
+section handles it:
 - `"continue"` → resume the poll loop at step 2a (the troubleshooter has edited that task's
   context file)
 - `"terminate"` → report the reason to the user and stop
