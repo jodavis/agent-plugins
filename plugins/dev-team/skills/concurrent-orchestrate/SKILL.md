@@ -151,20 +151,24 @@ to bootstrap a branch yourself.
 
 For each `{task_id}` in `spawn`:
 
-1. Invoke the `workflow-orchestrate` skill with arguments:
-   `--work-item-id <task_id> --workflow implement-task-plan --background`
-   It resolves/creates `task_id`'s own context file itself (no invocation prompt recorded — see
-   its own step 1 for why: there's no single top-level invocation text that describes one task
-   out of a whole target set the way there is for a plain single-task `/implement <key>`), spawns
-   the isolated `dev-team:orchestrator` run in the background so this loop isn't blocked waiting
-   on it before moving to the next task or the next poll, and returns immediately with that run's
-   worktree path and branch.
+1. Follow the `workflow-orchestrate` skill's procedure for `<task_id>` (arguments:
+   `--work-item-id <task_id> --workflow implement-task-plan`). It resolves/creates `task_id`'s own
+   context file itself (no invocation prompt recorded — see its own step 1 for why: there's no
+   single top-level invocation text that describes one task out of a whole target set the way
+   there is for a plain single-task `/implement <key>`). Spawn its orchestrator sub-agent in the
+   background — not because `workflow-orchestrate` says to, it has no opinion on that, but because
+   this loop isn't blocked waiting on it before moving to the next task or the next poll. You'll
+   have `agent_id`, `worktree_path`, and `worktree_branch` from your own spawn call — the
+   orchestrator has not necessarily run any turns yet. This task's pipeline now needs ongoing
+   turn-by-turn driving (step 2d), not a single fire-and-forget run — it only ever does one unit
+   of work per turn, then waits to be resumed.
 2. Use the `use-context-file` skill to record the returned path/branch into that task's context
    file as `worktree_path` / `worktree_branch` — the `Agent` tool only auto-cleans a worktree if
    the spawned agent made *no* changes, which never applies here, so this is what makes the
    worktree findable for cleanup later.
-3. Add `task_id` to this session's own in-session "live spawn handle" record — the same one
-   steps 1 and 2d check before treating a `running` entry as unclaimed. Keep it only in this
+3. Add `task_id` and the returned `agent_id` to this session's own in-session "live spawn handle"
+   record — the same one steps 1 and 2d check before treating a `running` entry as unclaimed, and
+   the one step 2d uses to resume the right orchestrator by `agent_id`. Keep it only in this
    session's own memory, never written to any file, mirroring step 2e's own in-session record.
    This is what makes steps 1 and 2d's "not already held" check meaningful instead of vacuously
    true forever.
@@ -180,25 +184,37 @@ minutes of polling turned up nothing new — use this natural pause to sanity-ch
 previously spawned pipelines still look healthy. Apply the same staleness check step 1 uses: for
 each entry in the most recent poll's `running` list that this session holds a live spawn handle
 for, if more than 15 minutes have elapsed since its `last_updated`, treat it as a stall
-discovered mid-run — its `workflow-orchestrate` spawn died silently without ever reporting
-completion — and respawn `workflow-orchestrate` for it exactly the way step 2c does, catching the
-stall immediately rather than waiting for a restart to trigger step 1's own reconciliation. If
-everything else looks healthy, wait 30 seconds and re-invoke step 2a again. If something else
-looks broken for a specific task_id (not covered by the staleness check) — e.g. a `running` entry
-reports a state that doesn't square with what's expected — run the troubleshooter agent (see
-"Running the troubleshooter agent" below) against that task_id's own context file, resolved the
-same way step 2c already resolves it, rather than continuing to poll blindly. This applies only to
-anomalies tied to one task_id; an anomaly in `concurrent_schedule.py`'s own scheduling logic, not
-tied to any task, is already covered by step 2a's existing stop-and-report handling above — the
-scheduler's plain-JSON state file is incompatible with `workflow-troubleshoot`'s YAML-frontmatter
-context-file convention, so it is never passed as `--context-file`, and needs no new dispatch
-here.
+discovered mid-run — its orchestrator died silently without ever reporting a single turn — and
+respawn `workflow-orchestrate` for it exactly the way step 2c does, catching the stall immediately
+rather than waiting for a restart to trigger step 1's own reconciliation. If everything else looks
+healthy, wait 30 seconds and re-invoke step 2a again. If something else looks broken for a
+specific task_id (not covered by the staleness check) — e.g. a `running` entry reports a state
+that doesn't square with what's expected — run the troubleshooter agent (see "Running the
+troubleshooter agent" below) against that task_id's own context file, resolved the same way step
+2c already resolves it, rather than continuing to poll blindly. This is a secondary safety net for
+a session that dies without ever sending a single turn notification at all — per-turn driving
+(below) can't detect that on its own, but it catches most troubleshooting before it ever reaches
+here. This applies only to anomalies tied to one task_id; an anomaly in `concurrent_schedule.py`'s
+own scheduling logic, not tied to any task, is already covered by step 2a's existing
+stop-and-report handling above — the scheduler's plain-JSON state file is incompatible with
+`workflow-troubleshoot`'s YAML-frontmatter context-file convention, so it is never passed as
+`--context-file`, and needs no new dispatch here.
 
-Either way, **any spawned pipeline from step 2c finishing** — reported to you as a background-
-agent completion notification, whether it arrives between cycles or while step 2a's `Bash` call
-is still in flight (in which case you'll see it as soon as that call returns) — is always the
-trigger to run step 2e below for the task_id(s) it names, in addition to whatever re-invocation
-timing applies above.
+**Driving each task's orchestrator turn-by-turn.** A background-agent completion notification now
+arrives after *every* turn an orchestrator ends, not just when its whole pipeline finishes —
+whether it arrives between cycles or while step 2a's `Bash` call is still in flight (in which case
+you'll see it as soon as that call returns). For each one, classify it exactly as
+`workflow-orchestrate/SKILL.md` step 3 describes (routine / question / terminal), keyed by which
+task's `agent_id` it came from:
+
+- **Routine:** log it (`[<task_id>] <progress text>`), `SendMessage(to: <agent_id>, message:
+  "continue")`, and keep tracking the task as live.
+- **Question:** ask the user directly, then `SendMessage(to: <agent_id>, message: <their answer>)`
+  once they respond, and keep tracking the task as live.
+- **Terminal, success:** run step 2e below for this task_id, then stop tracking it as live.
+- **Terminal, failure or an unexpected report:** report it to the user in detail (task_id and the
+  full response) immediately — don't wait for `concurrent_schedule.py`'s own later `blocked`/
+  `complete` status to surface it — and stop tracking the task as live.
 
 #### 2e — Auto-start `dev-team:monitor-prs` for the epic of a task that just reached hand-off
 
@@ -210,11 +226,10 @@ re-triggers this step for one). This record is keyed by epic_id, not task_id —
 `dev-team:monitor-prs` is spawned once per epic, the moment the *first* task in that epic's
 target set reaches hand-off, not once per task.
 
-A spawned pipeline finishing successfully (step 2c's `dev-team:orchestrator` `Agent` session
-reporting success) means that task's own state machine transitioned `handoff → done` in one
-pass — there is no separately observable "reached hand-off" event apart from that session
-finishing successfully. For each task_id whose spawned pipeline the step 2d trigger just
-reported as finished *successfully*:
+A task's orchestrator ending a turn with the "terminal, success" classification (step 2d) means
+that task's own state machine transitioned `handoff → done` in one pass — there is no separately
+observable "reached hand-off" event apart from that. For each task_id step 2d just classified as
+finished *successfully*:
 
 1. Reclaim the task's own now-finished implement-phase worktree (#232), if `worktree_path` is
    recorded on the context file — unconditionally, before the `pr_url` check below, since

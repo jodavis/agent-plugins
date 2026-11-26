@@ -7,12 +7,6 @@ user-invocable: false
 
 - `--work-item-id` — the resolved work item identifier (e.g. `PROJ-123` or `Issue-444`)
 - `--workflow` — the pipeline filename stem (e.g. `implement-task-plan`)
-- `--background` — (optional boolean) spawn the orchestrator sub-agent in the background and
-  return immediately with its worktree path/branch, instead of blocking until it finishes. Pass
-  this when you (the caller) are yourself driving several tasks concurrently
-  (`concurrent-orchestrate`); omit it for a single, direct, top-level invocation
-  (`implement.md`'s single-task path). It also doubles as the signal for whether an invocation
-  prompt applies — see step 1.
 
 `<skill-dir>` below refers to this skill's own base directory — the "Base directory
 for this skill" path shown when this skill was invoked. Resolve it to that literal
@@ -21,10 +15,11 @@ path; it is not an environment variable.
 ## Role
 
 You resolve the work item's context file (creating it on first use) and spawn the isolated
-`dev-team:orchestrator` sub-agent that actually drives the pipeline. You run inline, in the same
-conversation as whatever invoked you — you are *not* the thing that gets spawned into isolation;
-the sub-agent is. Don't drive the step machine yourself, don't spawn workers yourself, and don't
-read the orchestration loop's own instructions — all of that is the sub-agent's job, described in
+`dev-team:orchestrator` sub-agent that actually drives the pipeline, then drive that sub-agent
+turn by turn until its pipeline finishes. You run inline, in the same conversation as whatever
+invoked you — you are *not* the thing that gets spawned into isolation; the sub-agent is. Don't
+drive the step machine yourself, don't spawn workers yourself, and don't read the orchestration
+loop's own instructions — all of that is the sub-agent's job, described in
 `references/orchestration-loop.md`, which you hand it without reading yourself.
 
 ## Steps
@@ -34,12 +29,12 @@ read the orchestration loop's own instructions — all of that is the sub-agent'
 Use the `use-context-file` skill to resolve `<work-item-id>`'s context file path, then ensure it
 exists. Call the result `<context_file>`.
 
-If `--background` was **not** given, this is a direct continuation of the user's own top-level
-command invocation (e.g. `/implement ADR-310`) — its verbatim text is already visible earlier in
-this same conversation, since you run inline rather than as a separate spawn. Find it and pass it
-as `use-context-file`'s `--invocation-prompt`. If `--background` **was** given, omit
-`--invocation-prompt` entirely — you're one of several tasks `concurrent-orchestrate` is fanning
-out over, and no single prompt describes one task out of that whole target set.
+If there's a single top-level command invocation visible earlier in your own conversation that
+names exactly this work item (e.g. a plain `/implement ADR-310`) — this is a direct continuation
+of it, since you run inline rather than as a separate spawn. Find its verbatim text and pass it as
+`use-context-file`'s `--invocation-prompt`. If instead you're handling one task out of several in
+a fan-out (`concurrent-orchestrate`), there's no single invocation describing just this one task —
+omit it.
 
 This is a no-op if the context file already exists (a resumed run) — safe to always run, no
 branching of your own needed.
@@ -50,20 +45,33 @@ branching of your own needed.
 Agent(
   subagent_type: "dev-team:orchestrator",
   isolation: "worktree",
-  run_in_background: <true iff --background>,
   prompt: "Read <skill-dir>/references/orchestration-loop.md and follow its instructions exactly,
 using these arguments:
 --work-item-id <work-item-id> --workflow <workflow> --context-file <context_file>"
 )
 ```
 
-### 3 — Relay or return
+The orchestrator always does exactly one unit of work per turn, then ends its turn and waits to be
+resumed (see `references/orchestration-loop.md`'s "Ending a turn") — there is no mode where it
+runs the whole pipeline to completion on its own.
 
-- **No `--background`:** this is a blocking spawn. Wait for it to finish, then relay its final
-  message back to your own caller verbatim — that message (success, failure, or a detailed
-  unexpected-termination report) is the whole pipeline's user-visible result.
-- **`--background`:** the launch call itself returns the new worktree's path and branch
-  immediately — independent of whether the spawned pipeline has finished any actual work (per the
-  `Agent` tool's own documented behavior: a worktree is only auto-cleaned if the agent made zero
-  changes, so a real pipeline run always has a path/branch to hand back). Return exactly that
-  path and branch as your own result, without waiting for the pipeline itself to finish.
+### 3 — Drive it
+
+You now have this orchestrator's agent ID from the spawn above. Loop:
+
+1. **Classify** its latest response:
+   - Starts with `done: pipeline` → **terminal**.
+   - Doesn't match the terse `done: ... — next: ...` shape and poses a question → **question**.
+   - Any other unexpected shape (a full-detail report that isn't a question) → **terminal**
+     (treat as a failure).
+   - Otherwise (`done: ... — next: ...`) → **routine**.
+2. **Terminal:** report it — directly to the user if you're driving this task end-to-end right
+   now (e.g. `implement.md`'s single-task path), or by whatever means your own instructions
+   already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
+   reporting). Stop following this procedure for this task.
+3. **Question:** get it in front of a human — directly, if that's you right now, or by whatever
+   means your own instructions use — then `SendMessage(to: <this task's agent id>, message: <the
+   answer>)` once you have one, and repeat from 1.
+4. **Routine:** note the progress — show the user directly, or log it, depending on your own
+   situation — then `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat
+   from 1.
