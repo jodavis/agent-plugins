@@ -6,10 +6,7 @@ description: >
   Loads project code guidelines and quality gates from CONTRIBUTING.md and CLAUDE.md.
 ---
 
-Configure this via `get-project-configuration`'s
-`developer-standards` section (preferred). Full-file override remains available as an escape
-hatch: place a `SKILL.md` in `.claude/skills/developer-standards/` to replace this skill's
-process entirely.
+Configure this via `get-project-configuration`'s `developer-standards` section.
 
 ## Configured behavior
 

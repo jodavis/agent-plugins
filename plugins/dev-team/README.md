@@ -8,36 +8,24 @@ conventions, tools, and workflows.
 
 Some pipeline steps require project-specific knowledge: where architecture docs live, where E2E
 tests go, how to resolve work item IDs, what branch naming convention to use. Rather than
-hardcoding these into the pipeline, the plugin calls skills that projects can configure or override.
+hardcoding these into the pipeline, these skills read it from project configuration — resolved by
+the `get-project-configuration` skill from `.dev-team/config.yaml` and its user-/machine-level
+tiers. Run `/configure` to set up or update a project's configuration.
 
-The plugin includes a generic stub for each of these. Stubs do the minimum useful thing when
-no project override is present — typically examining the existing repo structure or asking the user.
-Projects should override the skills that match their conventions and tools.
-
-### How to override
-
-Create a `SKILL.md` in `.claude/skills/<skill-name>/` in your project repo. Claude Code loads your
-version in preference to the plugin's stub. You only need to override the skills relevant to your
-project.
+When a section isn't configured, each skill falls back to a reasonable default — typically
+examining the existing repo structure or asking the user.
 
 ### Configurable skills
 
-| Skill | Called by | What it does | Stub behavior |
+| Skill | Called by | What it does | Default behavior (unconfigured) |
 |---|---|---|---|
-| `developer-standards` | code-change-expectations, fix-draft, fix-pr, implement-task, review, review-sign-off | Loads code guidelines and quality gates | Reads CONTRIBUTING.md, CLAUDE.md, and all `.editorconfig` rules |
-| `find-repo-documentation` | plan-task, researcher-dev-spec-review, researcher-design-review, review, dev-spec-first-draft, design-first-draft | Discovers and reads architecture docs relevant to the task | Searches `docs/`, `doc/`, and root-level Markdown files |
-| `write-repo-documentation` | write-design-spec flow, write-dev-spec flow | Establishes doc naming, file location, and required sections | Follows existing doc conventions in the repo |
-| `identify-project-work-items` | plan-task, review, and others | Resolves work-item-id and work-item-type from user input | Asks the user what work item to work on |
-| `ensure-working-branch` | read-dev-spec-section, read-task-brief | Ensures the correct working branch is checked out | Warns if on main/master; asks which branch to use |
-| `dev-spec-task-work-items` | write-dev-spec | Updates project work items after a dev spec is finalized | Skips with a message (no tracker configured) |
-| `design-work-items` | write-design-spec | Updates the source work item after a design doc is finalized | Skips with a message (no tracker configured, or no source item) |
-
-### Authoring an override
-
-Each skill override is a complete, self-contained `SKILL.md` — it replaces the stub entirely.
-Write it as you would any skill: YAML frontmatter with `name` and `description`, then instructions
-for the agent. See the stub files in `plugins/dev-team/skills/` for the expected structure.
-
-Example: a project using Jira with the prefix `MYPROJ-` would override
-`identify-project-work-items` to define that pattern, rather than relying on the stub to ask the
-user every time.
+| `developer-standards` | review, review-sign-off, implement-task, fix-pr, fix-draft, and others | Loads code guidelines and quality gates | Reads CONTRIBUTING.md, CLAUDE.md, and all `.editorconfig` rules |
+| `find-repo-documentation` | plan-task, review, dev-spec-first-draft, proposal-first-draft, detailed-design-first-draft, and the researcher review skills | Discovers and reads architecture docs relevant to the task | Searches `docs/`, `doc/`, and root-level Markdown files |
+| `write-repo-documentation` | dev-spec-first-draft, detailed-design-first-draft | Establishes doc naming, file location, and required sections | Follows existing doc conventions in the repo |
+| `identify-project-work-items` | plan-task, gather-brief-sources, dev-spec-task-work-items, use-context-file, and others | Resolves work-item-id and work-item-type from user input | Asks the user what work item to work on |
+| `ensure-working-branch` | planner, write-dev-spec, use-context-file, concurrent-orchestrate, and others | Ensures the correct working branch is checked out | Warns if on main/master; asks which branch to use |
+| `dev-spec-task-work-items` | write-dev-spec | Updates tracked work items after a dev spec is finalized | Skips with a message (no tracker configured) |
+| `dev-spec-create-work-items` | write-dev-spec, dev-spec-task-breakdown | Creates tracked work items for a dev spec's tasks and links their dependencies | Skips work-item creation (no tracker configured) |
+| `design-create-work-items` | — (not currently wired into a command) | Creates or updates tracked work items for a design's deliverables | Skips work-item creation (no tracker configured) |
+| `source-work-item-sync` | write-proposal, write-detailed-design | Updates the originating source work item after a Proposal or Detailed Design is finalized | Skips with a message (no tracker configured, or no source item) |
+| `message-attribution` | commit-changes, create-pr, work-with-pr, work-with-Jira-tasks, work-with-GitHub-issues, and others | Formats the configured "Written by \<name\>" attribution line | Adds nothing (attribution unconfigured) |
