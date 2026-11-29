@@ -1,6 +1,7 @@
 ---
 name: identify-project-work-items
 user-invocable: false
+description: Only use when instructed.
 ---
 
 Configure this via `get-project-configuration`'s `work-tracking` section.

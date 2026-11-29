@@ -1,6 +1,7 @@
 ---
 name: ensure-working-branch
 user-invocable: false
+description: Only use when instructed.
 ---
 
 Configure this via `get-project-configuration`'s `git-repo` section.
