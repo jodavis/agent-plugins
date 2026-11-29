@@ -1,0 +1,33 @@
+name: Regenerate Skill Docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Jinja2
+      run: pip install --user --break-system-packages jinja2
+
+    - name: Generate SKILL.md from SKILL.jinja
+      run: python3 scripts/generate_skill_docs.py
+
+    - name: Commit regenerated docs
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+
+        if git diff --quiet -- 'plugins/*/skills/*/SKILL.md'; then
+          echo "No changes to commit — generated docs already match their templates."
+          exit 0
+        fi
+
+        git add -- 'plugins/*/skills/*/SKILL.md'
+        git commit -m "Regenerate SKILL.md from SKILL.jinja templates"
+        git push

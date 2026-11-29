@@ -1,0 +1,55 @@
+name: Skill Docs Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Decide whether skill templates changed
+      id: decide
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        if [[ "$EVENT_NAME" == "push" ]]; then
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        git fetch origin "$BASE_REF" --depth=1
+        if git diff --name-only "origin/$BASE_REF" HEAD \
+            | grep -qE '\.jinja$|/SKILL\.md$'; then
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "run=false" >> "$GITHUB_OUTPUT"
+        fi
+
+  check-skill-docs:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Jinja2
+      run: pip install --user --break-system-packages jinja2
+
+    - name: Generate SKILL.md from SKILL.jinja
+      run: python3 scripts/generate_skill_docs.py
+
+    - name: Fail if generated docs differ from committed files
+      run: |
+        if ! git diff --exit-code -- 'plugins/*/skills/*/SKILL.md'; then
+          echo "::error::Generated SKILL.md files are out of date with their SKILL.jinja templates. Run scripts/generate_skill_docs.py and commit the result, or trigger the 'Regenerate Skill Docs' workflow."
+          exit 1
+        fi

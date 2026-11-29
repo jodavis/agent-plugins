@@ -5,9 +5,9 @@ user-invocable: false
 
 ## Getting the merged configuration
 
-`<skill-dir>` refers to this skill's own base directory — the "Base directory for this
-skill" path shown when this skill was invoked. Resolve it to that literal path; it is
-not an environment variable.
+`<skill-dir>` below refers to this skill's own base directory — the "Base directory for this
+skill" path shown when this skill was invoked. Resolve it to that literal path; it is not an
+environment variable.
 
 ```bash
 python3 "<skill-dir>/scripts/merge_config.py"
