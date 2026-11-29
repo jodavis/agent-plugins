@@ -1,14 +1,10 @@
 ---
 name: write-repo-documentation
 user-invocable: false
-description: >
-  Use when you are drafting or updating architecture documentation in this repo.
-  Establishes where to put new documents, what they must contain, and the expected structure.
+description: Only use when instructed.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `documentation`
-section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
-in `.claude/skills/write-repo-documentation/` to replace this skill's process entirely.
+Configure this via `get-project-configuration`'s `documentation` section.
 
 ## Configured behavior
 

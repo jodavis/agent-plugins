@@ -1,15 +1,10 @@
 ---
 name: developer-standards
 user-invocable: false
-description: >
-  Use when planning new code, writing code, or reviewing code.
-  Loads project code guidelines and quality gates from CONTRIBUTING.md and CLAUDE.md.
+description: Only use when instructed.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s
-`developer-standards` section (preferred). Full-file override remains available as an escape
-hatch: place a `SKILL.md` in `.claude/skills/developer-standards/` to replace this skill's
-process entirely.
+Configure this via `get-project-configuration`'s `developer-standards` section.
 
 ## Configured behavior
 

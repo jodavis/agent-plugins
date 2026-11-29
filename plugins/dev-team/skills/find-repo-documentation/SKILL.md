@@ -1,14 +1,10 @@
 ---
 name: find-repo-documentation
 user-invocable: false
-description: >
-  Use when you need to learn the architecture from documentation in this repo.
-  Discovers available architecture docs and reads the ones relevant to the current task.
+description: Only use when instructed.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `documentation`
-section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
-in `.claude/skills/find-repo-documentation/` to replace this skill's process entirely.
+Configure this via `get-project-configuration`'s `documentation` section.
 
 ## Configured behavior
 
