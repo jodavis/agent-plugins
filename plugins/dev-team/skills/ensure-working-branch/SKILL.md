@@ -3,9 +3,7 @@ name: ensure-working-branch
 user-invocable: false
 ---
 
-Configure this via `get-project-configuration`'s `git-repo` section
-(preferred). Full-file override remains available as an escape hatch: place a `SKILL.md` in
-`.claude/skills/ensure-working-branch/` to replace this skill's process entirely.
+Configure this via `get-project-configuration`'s `git-repo` section.
 
 `task-work-item` / `feature-work-item` — see `get-project-configuration`'s `work-tracking`
 section for the definitions used throughout this skill.
