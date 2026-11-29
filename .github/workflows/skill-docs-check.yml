@@ -28,7 +28,7 @@ jobs:
         fi
         git fetch origin "$BASE_REF" --depth=1
         if git diff --name-only "origin/$BASE_REF" HEAD \
-            | grep -qE '\.tt$|\.ttinclude$|/SKILL\.md$'; then
+            | grep -qE '\.jinja$|/SKILL\.md$'; then
           echo "run=true" >> "$GITHUB_OUTPUT"
         else
           echo "run=false" >> "$GITHUB_OUTPUT"
@@ -41,17 +41,15 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.x'
+    - name: Install Jinja2
+      run: pip install --user --break-system-packages jinja2
 
-    - name: Generate SKILL.md from SKILL.tt
-      run: bash scripts/generate-skill-docs.sh
+    - name: Generate SKILL.md from SKILL.jinja
+      run: python3 scripts/generate_skill_docs.py
 
     - name: Fail if generated docs differ from committed files
       run: |
         if ! git diff --exit-code -- 'plugins/*/skills/*/SKILL.md'; then
-          echo "::error::Generated SKILL.md files are out of date with their SKILL.tt templates. Run scripts/generate-skill-docs.sh and commit the result, or trigger the 'Regenerate Skill Docs' workflow."
+          echo "::error::Generated SKILL.md files are out of date with their SKILL.jinja templates. Run scripts/generate_skill_docs.py and commit the result, or trigger the 'Regenerate Skill Docs' workflow."
           exit 1
         fi

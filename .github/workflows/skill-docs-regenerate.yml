@@ -12,13 +12,11 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.x'
+    - name: Install Jinja2
+      run: pip install --user --break-system-packages jinja2
 
-    - name: Generate SKILL.md from SKILL.tt
-      run: bash scripts/generate-skill-docs.sh
+    - name: Generate SKILL.md from SKILL.jinja
+      run: python3 scripts/generate_skill_docs.py
 
     - name: Commit regenerated docs
       run: |
@@ -31,5 +29,5 @@ jobs:
         fi
 
         git add -- 'plugins/*/skills/*/SKILL.md'
-        git commit -m "Regenerate SKILL.md from SKILL.tt templates"
+        git commit -m "Regenerate SKILL.md from SKILL.jinja templates"
         git push

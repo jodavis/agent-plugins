@@ -1,0 +1,16 @@
+{#
+  Shared text fragments referenced by this plugin's SKILL.jinja templates. Keep wording
+  here, not duplicated in each template, so a wording change only has to be made once.
+#}
+
+{%- macro extension_point_skill(section, skill_name) -%}
+**Extension point skill** — configure this via `get-project-configuration`'s `{{ section }}`
+section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
+in `.claude/skills/{{ skill_name }}/` to replace this skill's process entirely.
+{%- endmacro -%}
+
+{%- macro skill_dir_explanation() -%}
+`<skill-dir>` below refers to this skill's own base directory — the "Base directory for this
+skill" path shown when this skill was invoked. Resolve it to that literal path; it is not an
+environment variable.
+{%- endmacro -%}
