@@ -10,9 +10,9 @@ user-invocable: false
 - `--skill` — name of the skill to invoke
 - `--skill-args` — (optional) arguments to pass to the skill
 
-`<skill-dir>` below refers to this skill's own base directory — the "Base directory
-for this skill" path shown when this skill was invoked. Resolve it to that literal
-path; it is not an environment variable.
+`<skill-dir>` below refers to this skill's own base directory — the "Base directory for this
+skill" path shown when this skill was invoked. Resolve it to that literal path; it is not an
+environment variable.
 
 ## Steps
 

@@ -1,0 +1,35 @@
+name: Regenerate Skill Docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Generate SKILL.md from SKILL.tt
+      run: bash scripts/generate-skill-docs.sh
+
+    - name: Commit regenerated docs
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+
+        if git diff --quiet -- 'plugins/*/skills/*/SKILL.md'; then
+          echo "No changes to commit — generated docs already match their templates."
+          exit 0
+        fi
+
+        git add -- 'plugins/*/skills/*/SKILL.md'
+        git commit -m "Regenerate SKILL.md from SKILL.tt templates"
+        git push

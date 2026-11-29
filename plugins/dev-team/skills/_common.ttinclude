@@ -1,0 +1,26 @@
+<#@ import namespace="System" #>
+<#+
+// Shared text fragments referenced by this plugin's SKILL.tt templates. Keep wording
+// here, not duplicated in each template, so a wording change only has to be made once.
+public static class Shared
+{
+    // Header used by a skill whose behavior is driven by get-project-configuration, with a
+    // full-file SKILL.md override remaining available as an escape hatch.
+    public static string ExtensionPointSkill(string section, string skillName)
+    {
+        return "**Extension point skill** — configure this via `get-project-configuration`'s `" + section + "`\n"
+             + "section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`\n"
+             + "in `.claude/skills/" + skillName + "/` to replace this skill's process entirely.";
+    }
+
+    // Explains the `<skill-dir>` placeholder used throughout skill instructions to refer to this
+    // skill's own base directory, resolved from the "Base directory for this skill" path Claude
+    // Code reports when the skill is invoked.
+    public static string SkillDirExplanation()
+    {
+        return "`<skill-dir>` below refers to this skill's own base directory — the \"Base directory for this\n"
+             + "skill\" path shown when this skill was invoked. Resolve it to that literal path; it is not an\n"
+             + "environment variable.";
+    }
+}
+#>

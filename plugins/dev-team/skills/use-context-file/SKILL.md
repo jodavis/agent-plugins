@@ -14,9 +14,9 @@ Otherwise, if a `<work-item-id>` argument was given, treat it as the `<work-item
 
 If no argument was given at all, use the `identify-project-work-items` skill to determine the `<work-item-id>` from the user's input or conversation context, then compute the context file path from it.
 
-`<skill-dir>` below refers to this skill's own base directory — the "Base directory for
-this skill" path shown when this skill was invoked. Resolve it to that literal path; it
-is not an environment variable.
+`<skill-dir>` below refers to this skill's own base directory — the "Base directory for this
+skill" path shown when this skill was invoked. Resolve it to that literal path; it is not an
+environment variable.
 
 ```bash
 python3 "<skill-dir>/scripts/compute-context-file.py" "<work-item-id>"
