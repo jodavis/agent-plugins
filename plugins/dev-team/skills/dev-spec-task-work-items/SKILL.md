@@ -3,7 +3,7 @@ name: dev-spec-task-work-items
 user-invocable: false
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `work-tracking`
+Configure this via `get-project-configuration`'s `work-tracking`
 section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
 in `.claude/skills/dev-spec-task-work-items/` to replace this skill's process entirely.
 

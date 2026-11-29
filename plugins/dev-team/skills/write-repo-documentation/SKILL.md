@@ -6,7 +6,7 @@ description: >
   Establishes where to put new documents, what they must contain, and the expected structure.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `documentation`
+Configure this via `get-project-configuration`'s `documentation`
 section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
 in `.claude/skills/write-repo-documentation/` to replace this skill's process entirely.
 

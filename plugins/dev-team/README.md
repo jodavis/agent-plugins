@@ -4,13 +4,13 @@ The dev-team plugin provides a pipeline of agents — planner, researcher, devel
 reviewer — for implementing work items. It is designed to work across projects with different
 conventions, tools, and workflows.
 
-## Extension point skills
+## Project-specific skills
 
 Some pipeline steps require project-specific knowledge: where architecture docs live, where E2E
 tests go, how to resolve work item IDs, what branch naming convention to use. Rather than
-hardcoding these into the pipeline, the plugin calls **extension point skills** that projects provide.
+hardcoding these into the pipeline, the plugin calls skills that projects can configure or override.
 
-The plugin includes a generic stub for each extension point. Stubs do the minimum useful thing when
+The plugin includes a generic stub for each of these. Stubs do the minimum useful thing when
 no project override is present — typically examining the existing repo structure or asking the user.
 Projects should override the skills that match their conventions and tools.
 
@@ -20,7 +20,7 @@ Create a `SKILL.md` in `.claude/skills/<skill-name>/` in your project repo. Clau
 version in preference to the plugin's stub. You only need to override the skills relevant to your
 project.
 
-### Extension point skills
+### Configurable skills
 
 | Skill | Called by | What it does | Stub behavior |
 |---|---|---|---|
