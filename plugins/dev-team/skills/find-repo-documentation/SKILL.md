@@ -6,7 +6,7 @@ description: >
   Discovers available architecture docs and reads the ones relevant to the current task.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `documentation`
+Configure this via `get-project-configuration`'s `documentation`
 section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
 in `.claude/skills/find-repo-documentation/` to replace this skill's process entirely.
 
