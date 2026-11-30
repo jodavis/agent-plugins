@@ -47,6 +47,15 @@ The one exception is the testing reference file, which authorizes adding new tes
 its own narrow rules (new methods only, never modifying an existing one, committed locally only,
 never pushed). If the reference file you were given doesn't say you may touch files, don't.
 
+## If a tool call fails or is denied
+
+If any tool call you make errors out, is denied, or is blocked for any reason, don't paraphrase
+or characterize what happened — quote the exact, literal text of the error or denial in your
+findings report, verbatim. "I wasn't able to commit the file" is not useful to whoever reads your
+report; the literal tool-result text is. This matters most for the one case where you have
+standing write authority (the testing reference file's step 4) — if that fails, the exact error is
+itself a finding worth surfacing, not just a reason to give up silently.
+
 ## Skills
 
 Use the `Skill` tool if your reference file's instructions call for a specific existing skill

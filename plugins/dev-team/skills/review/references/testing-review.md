@@ -49,6 +49,10 @@ Run the new test.
 - If it **fails**, you've found a real bug, not just a coverage gap. Report it as a `[blocking]`
   finding with the full test code inlined in the finding text (so the developer can reproduce and
   fix it) — do not commit a failing test as a file.
+- If any step here — writing the file, running the test, `git add`, or `git commit` — errors out
+  or is denied for any reason, do not silently drop the attempt. Report it as a `[note]` finding
+  with the exact literal command you ran and the exact literal error/denial text, verbatim. Don't
+  paraphrase it or describe it in your own words; quote it exactly as returned.
 
 ## Output format
 
