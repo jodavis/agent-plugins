@@ -144,6 +144,13 @@ testing:
     - "*.spec.ts"
 ```
 
+### `testing.enable-review-probes` — boolean
+
+Whether the `review` skill's testing sub-reviewer may add and commit new probing test methods for
+coverage gaps it finds (see `skills/review/references/testing-review.md`). Defaults to `true`.
+Set to `false` for a project that doesn't want new commits appearing mid-review — the sub-reviewer
+still reports the same coverage gaps as findings, it just never writes a file.
+
 ### `attribution.message` — string, or `null`
 
 The wording used for the "Written by `<name>`" line that message-producing skills append to

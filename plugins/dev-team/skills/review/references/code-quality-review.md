@@ -31,12 +31,9 @@ often doesn't show enough surrounding code to judge correctness or fault-toleran
 
 ## Output format
 
-Report findings as markdown bullets, most severe first:
-
-- `[blocking] <file>:<line> — <description>` for a real correctness bug or a fault-tolerance gap
-  that would surface in production.
-- `[note] <file>:<line> — <description>` for a performance concern or a minor robustness gap
-  worth mentioning but not blocking on.
-
-End with exactly one summary line: either `No correctness or performance concerns found.` or a
-one-sentence characterization. Do not add anything else — no preamble, no restating the diff.
+Use the finding schema from your own role instructions (severity/confidence/location/evidence/
+impact/recommendation). A real correctness bug or a fault-tolerance gap that would surface in
+production is `blocker` or `high` severity; a performance concern or minor robustness gap worth
+mentioning but not blocking on is `medium` or lower. Your one summary line is either
+`No correctness or performance concerns found.` or a one-sentence characterization. Do not add
+anything else — no preamble, no restating the diff.

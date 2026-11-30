@@ -24,13 +24,9 @@ often doesn't show enough surrounding code to judge a security concern correctly
 
 ## Output format
 
-Report findings as markdown bullets, most severe first:
-
-- `[blocking] <file>:<line> — <description>` for anything that represents a real exploitable risk
-  or exposure.
-- `[note] <file>:<line> — <description>` for something worth mentioning but not risky enough to
-  block on.
-
-End with exactly one summary line: either `No security concerns found.` or a one-sentence
+Use the finding schema from your own role instructions (severity/confidence/location/evidence/
+impact/recommendation). A real exploitable risk or exposure is `blocker` or `high` severity; a
+defense-in-depth gap or something worth mentioning but not currently exploitable is `medium` or
+lower. Your one summary line is either `No security concerns found.` or a one-sentence
 characterization of the overall risk picture. Do not add anything else — no preamble, no
 restating the diff.

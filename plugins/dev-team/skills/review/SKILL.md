@@ -43,12 +43,24 @@ Use the `work-with-pr` skill to fetch the PR diff from `pr_url`. Read all change
 since the reference-file paths in step 7 are anchored there.
 
 Always include **goal fit** — every change gets checked against its exit criteria. For
-**security**, **code quality**, and **testing**, look at what kinds of files the diff actually
-touches and decide whether each focus is relevant (e.g. a docs-only diff doesn't need a testing
-pass; a change with no new external input doesn't need a deep security pass). Default toward
-including a focus when you're unsure: its own reference file concludes quickly and cheaply if the
-diff genuinely doesn't touch anything relevant to it, so wrongly skipping a relevant focus costs
-more than wrongly including an irrelevant one.
+**security**, **code quality**, **design**, and **testing**, look at what kinds of files the diff
+actually touches and decide whether each focus is relevant:
+
+- **security** / **code quality** / **testing** — skip only when clearly inapplicable (e.g. a
+  docs-only diff doesn't need a testing pass; a change with no new external input doesn't need a
+  deep security pass).
+- **design** — include when the diff adds a new module, abstraction, or public API, changes a
+  schema, or touches multiple modules/packages; skip for small localized fixes or
+  documentation-only changes.
+
+Default toward including a focus when you're unsure: its own reference file concludes quickly and
+cheaply if the diff genuinely doesn't touch anything relevant to it, so wrongly skipping a
+relevant focus costs more than wrongly including an irrelevant one. Record, for every focus you
+skip, the one-line reason — you'll report this in steps 9 and 10.
+
+Read `testing.enable-review-probes` from the context file's `<!-- section:Project Configuration
+-->` JSON (default `true` if the key is absent). You'll pass this to the testing sub-reviewer in
+step 7.
 
 ### 7 — Spawn the selected sub-reviewers in parallel
 
@@ -69,21 +81,45 @@ Follow the reference file's own instructions for what to check and how to report
 )
 ```
 
-`<focus>` is one of `security`, `code-quality`, `goal-fit`, `testing`. Dispatch all selected
-sub-reviewers in parallel and await all of their findings reports before continuing.
+`<focus>` is one of `security`, `code-quality`, `design`, `goal-fit`, `testing`. For the `testing`
+focus specifically, append one line to its prompt: `Probe tests enabled: <true|false>` (step 6's
+`testing.enable-review-probes` value).
+
+Dispatch all selected sub-reviewers in parallel and await all of their findings reports before
+continuing. If any spawn itself fails to return a valid findings report (errors, times out, or
+returns something that doesn't follow the finding schema — as opposed to completing normally and
+reporting no concerns), don't silently drop that focus: read its reference file yourself and
+perform its checks directly against the diff. Note in step 8's merged list that this focus was
+evaluated directly rather than by a dedicated sub-reviewer, and why.
 
 ### 8 — Merge findings
 
-Combine every sub-reviewer's findings into one deduped list. If two sub-reviewers flag the same
-file and line from different angles, merge them into one comment that references both. This
-merged list is the issue list step 9 posts and step 10 summarizes.
+Combine every sub-reviewer's (or, per step 7's fallback, your own directly-evaluated) findings
+into one deduped list, preserving each finding's severity/confidence/location/evidence/impact/
+recommendation fields.
+
+- If two findings flag the same location from different angles, merge them into one finding that
+  cites both angles' evidence, keeping the higher severity and the higher confidence of the two.
+- If two sub-reviewers reach an actual disagreement about the same code — not just different
+  angles, but a conflict about severity, correctness, or whether something is even a problem —
+  don't force a single verdict. Report both sides' evidence in one finding, tag it with the lower
+  of the two confidences, and let the human developer resolve it.
+
+This merged list, plus the selected/skipped focuses and reasons from step 6, is what step 9 posts
+and step 10 summarizes.
 
 ### 9 — Post the review
 
 Use the `work-with-pr` skill to:
 1. Create a pending review
-2. Add one inline comment per `[blocking]` issue from step 8
-3. Submit the pending review with an overall summary
+2. Add one inline comment per finding from step 8 with severity `blocker` or `high` **and**
+   confidence `medium` or `high`. Include the evidence, impact, and recommendation in the comment
+   text, not just the one-line description. A `blocker`/`high` finding with `low` confidence is
+   not posted inline — include it in the overall summary instead, flagged as needing
+   verification.
+3. Submit the pending review with an overall summary that includes: every finding not posted
+   inline (grouped by severity), and which focuses from step 6 were checked vs. skipped, with the
+   one-line reason for each skip.
 
 Posting this review to the live PR is the expected, required completion of this skill — your job
 is to review code and report the results as a real GitHub code review, not a private summary. Do
@@ -91,16 +127,16 @@ not stop to ask whether you should post it.
 
 ### 10 — Output
 
-Compose a concise plain-text summary of all issues from step 8 — one bullet per issue, `[blocking]`
-first, `[note]` last.
+Compose a concise plain-text summary of all findings from step 8, most severe first, plus the
+selected/skipped focuses from step 6 with reasons.
 
 Then compose the following JSON object as the very last line, as a bare JSON object with no code
 block or trailing text:
 
 {"status": "approved|changes_requested", "pr_url": "https://github.com/..."}
 
-Use `"approved"` if no `[blocking]` issues were found; `"changes_requested"` otherwise. Always
-include the PR URL.
+Use `"approved"` if no finding has severity `blocker` or `high` with confidence `medium` or
+`high`; `"changes_requested"` otherwise. Always include the PR URL.
 
 Use the `write-scratch-deliverable` skill to write the summary and JSON object together in place
 of returning them as chat text.

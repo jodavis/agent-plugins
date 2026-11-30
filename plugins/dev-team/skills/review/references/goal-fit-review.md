@@ -24,12 +24,9 @@ for context.
 
 ## Output format
 
-Report findings as markdown bullets, most severe first:
-
-- `[blocking] <exit criterion or doc reference> — <description>` for a missed exit criterion or a
-  documented design the diff contradicts.
-- `[note] <file>:<line or exit criterion> — <description>` for scope creep or a minor
-  documentation gap worth mentioning but not blocking on.
-
-End with exactly one summary line: either `All exit criteria met; no goal-fit concerns found.` or
-a one-sentence characterization. Do not add anything else — no preamble, no restating the diff.
+Use the finding schema from your own role instructions (severity/confidence/location/evidence/
+impact/recommendation). A missed exit criterion or a documented design the diff contradicts is
+`blocker` or `high` severity; scope creep or a minor documentation gap worth mentioning but not
+blocking on is `medium` or lower. Your one summary line is either
+`All exit criteria met; no goal-fit concerns found.` or a one-sentence characterization. Do not
+add anything else — no preamble, no restating the diff.

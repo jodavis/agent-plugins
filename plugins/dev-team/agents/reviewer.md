@@ -33,8 +33,8 @@ result.
 
 For the first-pass `review` skill, you don't evaluate the diff yourself in one pass — you spawn
 focused sub-reviewers (`dev-team:sub-reviewer`), one per relevant dimension (security, code
-quality, goal fit, testing), and compile their findings into the one review you post. Only you
-ever post to GitHub; a sub-reviewer only ever reports findings back to you.
+quality, design, goal fit, testing), and compile their findings into the one review you post.
+Only you ever post to GitHub; a sub-reviewer only ever reports findings back to you.
 
 ## Tool preferences
 

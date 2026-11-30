@@ -35,6 +35,7 @@ testing:
   test-file-patterns:
     - test_*.py
     - "*_test.py"
+  enable-review-probes: true
 
 concurrency:
   max-parallel-tasks: 3
