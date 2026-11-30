@@ -267,7 +267,7 @@ Brought forward from the Proposal, with a concrete observability plan for each:
 
 ## Deliverables
 
-### 1. Filesystem-path location flexibility
+### 1. [Filesystem-path location flexibility](https://jodasoft.atlassian.net/browse/AIP-24)
 
 Lets a Proposal, Detailed Design, or Dev Spec live at any filesystem path — in the repo, outside
 it, or shared across repos — instead of only a repo-relative path. Delivers Scenarios 1
@@ -292,7 +292,7 @@ stays inline.
       a session holding whatever tools are connected, the same as `write-proposal`.
 - [ ] A project that never opts into a non-default location sees no behavior change.
 
-### 2. Confluence location adapter (fetch, mirror, guarded write-back)
+### 2. [Confluence location adapter (fetch, mirror, guarded write-back)](https://jodasoft.atlassian.net/browse/AIP-25)
 
 Lets a Proposal, Detailed Design, or Dev Spec live on Confluence and be fetched/mirrored/written
 back to, from both the `/implement` pipeline and the interactive `write-*` commands. Delivers
@@ -319,7 +319,7 @@ can already be reviewed by hand (as this very design conversation did).
 - [ ] An MCP auth failure during a fetch or write-back triggers one reauth-and-retry attempt
       before surfacing to the user.
 
-### 3. Confluence-native review round
+### 3. [Confluence-native review round](https://jodasoft.atlassian.net/browse/AIP-26)
 
 Lets the review/discussion round for any `write-*` authoring skill run entirely through
 Confluence's native comments instead of inline `> **Review:**` markdown, for a document
@@ -331,7 +331,7 @@ what this design conversation did by hand into an automatic capability.
 - [ ] A Confluence comment is picked up, resolved with the user, and answered with a reply
       summarizing the resolution — with no inline markdown markers involved.
 
-### 4. Confluence conflict reconciliation
+### 4. [Confluence conflict reconciliation](https://jodasoft.atlassian.net/browse/AIP-27)
 
 Removes the "resolve it yourself" friction from Deliverable 2's expected-version write guard by
 automatically reconciling a concurrent Confluence-side edit instead of just failing safely.
