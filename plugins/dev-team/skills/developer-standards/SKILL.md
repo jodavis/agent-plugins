@@ -1,10 +1,7 @@
 ---
 name: developer-standards
 user-invocable: false
-description: >
-  Use when refactoring code for design and style compliance, fixing build/review issues, or
-  reviewing code. Loads project code guidelines and quality gates from CONTRIBUTING.md and
-  CLAUDE.md.
+description: Only use when instructed.
 ---
 
 Configure this via `get-project-configuration`'s `developer-standards` section.

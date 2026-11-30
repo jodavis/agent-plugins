@@ -1,6 +1,7 @@
 ---
 name: implement-direct
 user-invocable: false
+description: Only use when instructed.
 ---
 
 ## Caller
