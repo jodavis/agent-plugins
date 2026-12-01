@@ -27,15 +27,15 @@ loop's own instructions — all of that is the sub-agent's job, described in
 
 ### 1 — Resolve and create the context file
 
-Use the `use-context-file` skill to resolve `<work-item-id>`'s context file path, then ensure it
-exists. Call the result `<context_file>`.
+Use the `create-context-file` skill to resolve `<work-item-id>`'s context file path, creating it
+if it doesn't exist yet. Call the result `<context_file>`.
 
 If there's a single top-level command invocation visible earlier in your own conversation that
 names exactly this work item (e.g. a plain `/implement ADR-310`) — this is a direct continuation
 of it, since you run inline rather than as a separate spawn. Find its verbatim text and pass it as
-`use-context-file`'s `--invocation-prompt`. If instead you're handling one task out of several in
-a fan-out (`concurrent-orchestrate`), there's no single invocation describing just this one task —
-omit it.
+`create-context-file`'s `--invocation-prompt`. If instead you're handling one task out of several
+in a fan-out (`concurrent-orchestrate`), there's no single invocation describing just this one
+task — omit it.
 
 This is a no-op if the context file already exists (a resumed run) — safe to always run, no
 branching of your own needed.

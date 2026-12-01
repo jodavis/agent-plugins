@@ -88,11 +88,10 @@ derived (2b).
 #### 2a — `--work-item-id <epic-id>` given
 
 The `concurrent-orchestrate` auto-start path — the only caller that ever passes `--work-item-id`;
-`/watch-stack` never does (see 2b). Use the `use-context-file` skill with `<epic-id>` to locate
-and read (creating if necessary) the epic's
-own context file — per the spec's own Interfaces note, this monitor's bookkeeping lives on the
-epic/feature-work-item's tracked record, not any single task's context file, since one session
-now spans every task in the stack.
+`/watch-stack` never does (see 2b). Use the `create-context-file` skill with `<epic-id>` to locate
+and create (if necessary) the epic's own context file — per the spec's own Interfaces note, this
+monitor's bookkeeping lives on the epic/feature-work-item's tracked record, not any single task's
+context file, since one session now spans every task in the stack.
 
 Determine the epic's own spec branch — the trunk `gh stack` is anchored to — the same way
 `write-dev-spec` step 1.5 does: read `git-repo.working-branches.task` and `git-repo.user-alias`
@@ -197,8 +196,8 @@ file has no `parent_work_item` pointing anywhere) — mention this in the report
 should `gh stack checkout <pr-number-or-branch>` onto a member branch first, then re-invoke
 `/watch-stack`.
 
-With `<epic-id>` now known, use the `use-context-file` skill with it to locate and read (creating
-if necessary) the epic's own context file, exactly as 2a does. Skip the rest of 2a entirely —
+With `<epic-id>` now known, use the `create-context-file` skill with it to locate and create (if
+necessary) the epic's own context file, exactly as 2a does. Skip the rest of 2a entirely —
 this worktree is already on a real stack member branch (that's how `<epic-id>` was just derived),
 so there is nothing further to check out.
 
@@ -548,9 +547,10 @@ case stays a plain hard stop rather than manufacturing a context file to hand th
 
 ## Skills
 
-- `use-context-file` — stack mode: reading/creating the epic's own context file, recording
-  `watch_worktree_path`/`watch_worktree_branch`, and (both modes) computing a task's own context
-  file path for `fix-pr`/`resolve-rebase-conflict` spawns
+- `create-context-file` — stack mode: locating and creating the epic's own context file
+- `use-context-file` — stack mode: reading the epic's own context file and recording
+  `watch_worktree_path`/`watch_worktree_branch` on it, and (both modes) computing a task's own
+  context file path for `fix-pr`/`resolve-rebase-conflict` spawns
 - `read-task-brief` — sourcing the brief/spec context `resolve-rebase-conflict` needs as its
   argument for the currently-conflicting task (stack mode only)
 - `workflow-worker` — the mediated spawn pattern (`--context-file`/`--write-section`/`--skill`/
