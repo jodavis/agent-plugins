@@ -7,10 +7,20 @@ Prints the merged config as JSON to stdout on success (exit 0).
 Prints "Error: ..." to stderr and exits 1 on any failure.
 
 Tiers, in ascending precedence:
-  1. assets/default-config.yaml   (shipped with this skill)
-  2. ~/.dev-team/config.yaml      (machine-level)
-  3. <repo-root>/.dev-team/config.yaml        (project-level, committed)
-  4. <repo-root>/.dev-team/config.local.yaml  (project-level, gitignored)
+  1. assets/default-config.yaml         (shipped with this skill)
+  2. ~/.dev-team/config.yaml            (machine-level)
+  3. <main-root>/.dev-team/config.yaml        (project-level, committed)
+  4. <main-root>/.dev-team/config.local.yaml  (project-level, gitignored)
+  5. <repo-root>/.dev-team/config.yaml        (project-level, committed)
+  6. <repo-root>/.dev-team/config.local.yaml  (project-level, gitignored)
+
+`<repo-root>` is found by walking up from the start path for a `.git` entry (file or
+directory — a linked worktree's `.git` is a file) or a `.claude` directory. `<main-root>`
+is only distinct from `<repo-root>` when `<repo-root>` is a linked worktree: its `.git`
+file points at `<main-root>/.git/worktrees/<name>`, so tiers 3-4 let a project's
+committed/local config live in the main checkout and still apply to every worktree,
+while tiers 5-6 let a specific worktree override it. When `<repo-root>` is not a linked
+worktree, tiers 3-4 and 5-6 are the same two files — they are not loaded twice.
 
 Merging is purely structural: dicts are merged recursively by key; any other
 value (scalar, list, None, or a type mismatch) is replaced wholesale by the
@@ -44,10 +54,11 @@ class YamlParseError(Exception):
 
 
 def find_repo_root(start: Path | None = None) -> Path:
-    """Walk up from `start` (default: cwd) until a directory containing .git or .claude is found."""
+    """Walk up from `start` (default: cwd) until a directory containing .git (file or
+    directory — a linked worktree's .git is a file) or a .claude directory is found."""
     current = (start or Path(os.getcwd())).resolve()
     while True:
-        if (current / ".git").is_dir() or (current / ".claude").is_dir():
+        if (current / ".git").exists() or (current / ".claude").is_dir():
             return current
         parent = current.parent
         if parent == current:
@@ -58,14 +69,38 @@ def find_repo_root(start: Path | None = None) -> Path:
         current = parent
 
 
+def find_main_root(repo_root: Path) -> Path | None:
+    """If `repo_root` is a linked worktree, return the main checkout's root. Returns
+    None if `repo_root`'s .git is a plain directory (not a linked worktree) or its
+    .git file can't be resolved to one — callers treat None as "no separate main
+    root tiers to add"."""
+    git_marker = repo_root / ".git"
+    if not git_marker.is_file():
+        return None
+    content = git_marker.read_text(encoding="utf-8").strip()
+    prefix = "gitdir:"
+    if not content.startswith(prefix):
+        return None
+    gitdir = Path(content[len(prefix):].strip())
+    if not gitdir.is_absolute():
+        gitdir = repo_root / gitdir
+    gitdir = gitdir.resolve()
+    for parent in gitdir.parents:
+        if parent.name == ".git":
+            return parent.parent
+    return None
+
+
 def candidate_config_paths(repo_root: Path) -> list[Path]:
-    """The 4 config tiers, in ascending precedence."""
-    return [
-        DEFAULT_CONFIG_ASSET,
-        Path.home() / ".dev-team" / "config.yaml",
-        repo_root / ".dev-team" / "config.yaml",
-        repo_root / ".dev-team" / "config.local.yaml",
-    ]
+    """The config tiers, in ascending precedence (see module docstring)."""
+    paths = [DEFAULT_CONFIG_ASSET, Path.home() / ".dev-team" / "config.yaml"]
+    main_root = find_main_root(repo_root)
+    if main_root is not None:
+        paths.append(main_root / ".dev-team" / "config.yaml")
+        paths.append(main_root / ".dev-team" / "config.local.yaml")
+    paths.append(repo_root / ".dev-team" / "config.yaml")
+    paths.append(repo_root / ".dev-team" / "config.local.yaml")
+    return paths
 
 
 def _is_list_marker(content: str) -> bool:
