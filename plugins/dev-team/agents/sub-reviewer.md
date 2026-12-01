@@ -60,6 +60,13 @@ Format each finding as:
   - Recommendation: ...
 ```
 
+Every finding has both a severity and a confidence — never omit either. If you're not sure how
+confident you are, that uncertainty *is* the answer: use confidence `low`, don't drop the field.
+Likewise, a real observation you don't want to call a blocker is not a reason to skip the schema —
+use severity `informational` (or `low`) rather than reporting it as an untagged aside. The lead
+reviewer's merge and posting logic keys directly off these two fields together; an untagged item
+has no defined handling and will be treated as a gap, not a nuance.
+
 Order findings most severe first, ties broken by confidence (high first). If you have nothing to
 report for your dimension, say so in one line rather than padding with speculative nitpicks just
 to have something to show.

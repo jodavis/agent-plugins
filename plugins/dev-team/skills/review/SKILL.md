@@ -99,8 +99,13 @@ Combine every sub-reviewer's (or, per step 7's fallback, your own directly-evalu
 into one deduped list, preserving each finding's severity/confidence/location/evidence/impact/
 recommendation fields.
 
-- If two findings flag the same location from different angles, merge them into one finding that
-  cites both angles' evidence, keeping the higher severity and the higher confidence of the two.
+- If two findings are really about the same underlying gap — the same function, module, or
+  behavior, even if worded differently or anchored to a slightly different line — merge them into
+  one finding that cites both angles' evidence, keeping the higher severity and the higher
+  confidence of the two. Don't require an exact file:line match; that will miss real overlaps
+  where sub-reviewers approached the same root cause from different angles (e.g. a missing-input
+  path flagged as a security gap, a production-robustness gap, and a test-coverage gap all at
+  once).
 - If two sub-reviewers reach an actual disagreement about the same code — not just different
   angles, but a conflict about severity, correctness, or whether something is even a problem —
   don't force a single verdict. Report both sides' evidence in one finding, tag it with the lower
