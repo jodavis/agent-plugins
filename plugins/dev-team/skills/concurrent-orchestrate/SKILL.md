@@ -26,9 +26,8 @@ The repo-wide cap on concurrently active task-pipeline spawns, enforced internal
 `concurrent_schedule.py` (via `get-project-configuration`'s merged config) — never something
 this skill's own prose reads or reasons about directly. Counts only active (non-terminal)
 `workflow-orchestrate` spawns tracked across every `concurrent-<target-slug>.json` file under
-this repo's state directory — never a `dev-team:monitor-prs` monitor, which is idle almost all
-the time it's running. Defaults to `3`; override in `.dev-team/config.yaml` for a machine with more
-(or less) headroom for parallel agent sessions:
+this repo's state directory. Defaults to `1`; override in `.dev-team/config.yaml` for a machine
+with more (or less) headroom for parallel agent sessions:
 
 ```yaml
 concurrency:
@@ -48,8 +47,7 @@ and stopping on `"complete"` or `"blocked"`.
   spec branch exists yet, yourself — `concurrent_schedule.py` owns all of that
 - Fix build errors, test failures, or code review comments yourself
 - Invoke agent skills directly (other than invoking `workflow-orchestrate` itself, unmodified,
-  per task, and spawning `dev-team:monitor-prs` once per epic — the moment the first task in that
-  epic's target set reaches hand-off, not once per task)
+  per task)
 - Edit source files or test files
 - Take any action beyond what the script's JSON descriptor instructs
 
@@ -87,8 +85,8 @@ This step detects that and respawns.
 2. For each `{task_id, status, last_updated, worktree_path}` entry in the returned `running`
    list, check whether this session already holds a live spawn handle for it — i.e. whether this
    session itself spawned it via step 2c, in this run or an earlier one before a restart. Keep
-   this record only in this session's own memory, never written to any file, mirroring step 2e's
-   own in-session record. A freshly started session holds none, so in practice every entry in
+   this record only in this session's own memory, never written to any file. A freshly started 
+   session holds none, so in practice every entry in
    this first snapshot is unclaimed; only a session resuming mid-run (rather than after a
    restart) would already track some.
 3. For each unclaimed entry, judge it by `last_updated`: if more than 15 minutes have elapsed
@@ -157,12 +155,10 @@ For each `{task_id}` in `spawn`:
    context file itself (no invocation prompt recorded — see its own step 1 for why: there's no
    single top-level invocation text that describes one task out of a whole target set the way
    there is for a plain single-task `/implement <key>`). Spawn its orchestrator sub-agent in the
-   background — not because `workflow-orchestrate` says to, it has no opinion on that, but because
-   this loop isn't blocked waiting on it before moving to the next task or the next poll. You'll
-   have `agent_id`, `worktree_path`, and `worktree_branch` from your own spawn call — the
-   orchestrator has not necessarily run any turns yet. This task's pipeline now needs ongoing
-   turn-by-turn driving (step 2d), not a single fire-and-forget run — it only ever does one unit
-   of work per turn, then waits to be resumed.
+   background so this loop isn't blocked waiting on it before moving to the next task or the next poll.
+   You'll have `agent_id`, `worktree_path`, and `worktree_branch` from your own spawn call.
+   This task's pipeline now needs ongoing turn-by-turn driving (step 2d), not a single fire-and-forget 
+   run — it only ever does one unit of work per turn, then waits to be resumed.
 2. Use the `use-context-file` skill to record the returned path/branch into that task's context
    file as `worktree_path` / `worktree_branch` — the `Agent` tool only auto-cleans a worktree if
    the spawned agent made *no* changes, which never applies here, so this is what makes the
@@ -170,15 +166,14 @@ For each `{task_id}` in `spawn`:
 3. Add `task_id` and the returned `agent_id` to this session's own in-session "live spawn handle"
    record — the same one steps 1 and 2d check before treating a `running` entry as unclaimed, and
    the one step 2d uses to resume the right orchestrator by `agent_id`. Keep it only in this
-   session's own memory, never written to any file, mirroring step 2e's own in-session record.
+   session's own memory, never written to any file.
    This is what makes steps 1 and 2d's "not already held" check meaningful instead of vacuously
    true forever.
 
 #### 2d — Wait, then re-invoke
 
 If step 2c just spawned anything, or a spawned pipeline's completion notification is already
-sitting in front of you, re-invoke the scheduler (step 2a) right away — no extra pause needed,
-since the script's own internal polling (step 2a) already paces repeat calls for you.
+sitting in front of you, re-invoke the scheduler (step 2a) right away.
 
 Otherwise — step 2a returned `"waiting"` with an empty `spawn`, meaning its own internal ~5
 minutes of polling turned up nothing new — use this natural pause to sanity-check that
@@ -217,15 +212,7 @@ task's `agent_id` it came from:
   full response) immediately — don't wait for `concurrent_schedule.py`'s own later `blocked`/
   `complete` status to surface it — and stop tracking the task as live.
 
-#### 2e — Auto-start `dev-team:monitor-prs` for the epic of a task that just reached hand-off
-
-Keep your own in-session record of which epic_ids you've already spawned a
-`dev-team:monitor-prs` monitor for (start empty; this record lives only in this session's own
-memory, never written to any file — a restarted `concurrent-orchestrate` run has no spawned
-pipelines finishing anew for an epic whose first task already handed off, so it never
-re-triggers this step for one). This record is keyed by epic_id, not task_id —
-`dev-team:monitor-prs` is spawned once per epic, the moment the *first* task in that epic's
-target set reaches hand-off, not once per task.
+#### 2e — Clean up worktree and branch for a task that just reached hand-off
 
 A task's orchestrator ending a turn with the "terminal, success" classification (step 2d) means
 that task's own state machine transitioned `handoff → done` in one pass — there is no separately
@@ -233,9 +220,7 @@ observable "reached hand-off" event apart from that. For each task_id step 2d ju
 finished *successfully*:
 
 1. Reclaim the task's own now-finished implement-phase worktree (#232), if `worktree_path` is
-   recorded on the context file — unconditionally, before the `pr_url` check below, since
-   reclaiming it has nothing to do with whether that check passes (a task that hits the `pr_url`
-   anomaly still used a real worktree that needs freeing just as much as a normal hand-off does):
+   recorded on the context file:
 
    - Confirm it's actually safe to remove: `git -C <worktree_path> status --porcelain=v1` must be
      empty, and `git -C <worktree_path> rev-list --left-right --count
@@ -263,36 +248,9 @@ finished *successfully*:
      inconsistency in detail so a human can decide; this at least clears the lock on the rarer
      worktree that genuinely is locked, which would otherwise block a later manual
      `git worktree remove`/`prune` pass, even though it does not free the branch on its own.
-2. Use the `use-context-file` skill to read that task's context file and confirm `pr_url` is
-   set (it always will be, on a successful hand-off — this is a sanity check, not a retry loop).
-   If `pr_url` is empty, report the inconsistency in detail (task_id and the fact that a
-   successful hand-off left no `pr_url`) and skip the rest of this step for this task_id — do
-   not spawn or record anything for it.
-3. Read that same context file's `parent_work_item` field — the task's own epic id, recorded by
-   `ensure-working-branch`'s existing step 4a/4c. If it's empty (e.g. a plain GitHub-issue-driven
-   task, or a spec section with no parent heading, has no discoverable epic), report the
-   inconsistency in detail (task_id and the fact that a successful hand-off left no
-   `parent_work_item`) and skip the rest of this step for this task_id — do not spawn or record
-   anything for it. If it's already in your in-session record, this epic already has a monitor
-   running; skip the rest of this step for this task_id.
-4. Otherwise, spawn `dev-team:monitor-prs` for the epic as a **local background `Agent`**
-   (`run_in_background: true`, not a cloud routine) — this is a direct `Agent` spawn you make
-   yourself (unlike step 2c's task spawns, which go through the `workflow-orchestrate` skill
-   instead of a raw `Agent` call), since there's no equivalent wrapper skill for `monitor-prs`:
-   ```
-   Agent(
-     subagent_type: "claude",
-     isolation: "worktree",
-     run_in_background: true,
-     prompt: "Invoke the `monitor-prs` skill with arguments:
-   --work-item-id <epic_id>"
-   )
-   ```
-5. Add `epic_id` to your in-session record so this epic never gets a second monitor spawned for
-   it, even if a later poll re-notices another of its tasks' pipelines as finished.
 
 A pipeline that finished *unsuccessfully* (failed rather than handed off) never reaches this
-step — there is no PR to monitor, so no `dev-team:monitor-prs` spawn is considered for it.
+step — the worktree may contain partially completed work, and should be kept for diagnosis.
 
 ### 3 — Report
 
@@ -354,4 +312,4 @@ section; step 2a's existing stop-and-report handling covers that case unchanged.
 ## Skills
 
 - `use-context-file` — recording `worktree_path` / `worktree_branch` on a spawned task's
-  context file; reading a handed-off task's `pr_url` and `parent_work_item` fields (step 2e)
+  context file

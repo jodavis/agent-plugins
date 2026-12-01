@@ -28,8 +28,8 @@ If both the brief and the Implementation Summary are empty, stop and report:
 
 ### 2 — Load developer standards
 
-Use the `developer-standards` skill to load code guidelines and quality gates. This is the one
-place in the pipeline that loads them now — building intentionally skips this.
+Use the `developer-standards` skill to load code guidelines and quality gates. The build step
+intentionally skips this.
 
 ### 3 — Redesign and apply conventions
 

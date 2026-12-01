@@ -1,7 +1,10 @@
 ---
 name: developer-standards
 user-invocable: false
-description: Only use when instructed.
+description: >
+  Use when refactoring code for design and style compliance, fixing build/review issues, or
+  reviewing code. Loads project code guidelines and quality gates from a list of files in the
+  project configuration.
 ---
 
 Configure this via `get-project-configuration`'s `developer-standards` section.

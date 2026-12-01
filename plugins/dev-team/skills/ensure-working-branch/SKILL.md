@@ -21,12 +21,7 @@ the sibling `workflow-orchestrate` skill's `task_dependencies.py`, so no separat
 directly on whichever of its own declared dependencies is furthest along the epic's stack (or the
 feature branch, if it has none) — never registered into the epic's `gh stack` itself. That
 registration is `add-to-pr-stack`'s sole job, and only happens once this task's own PR has been
-signed off (see that skill). This is a deliberate split: `gh stack`'s local stack-membership state
-is worktree-private (ADR-370 finding #1, `work-with-stacked-prs/SKILL.md`), so registering here —
-in whatever fresh per-task worktree `concurrent-orchestrate` spawned this task into — would race
-against `monitor-stack`'s own shared-worktree view of the same stack. `add-to-pr-stack` avoids
-that entirely by using `gh stack link`, the one operation that doesn't need local tracking state
-at all.
+signed off (see that skill). 
 
 ## Configured behavior
 
@@ -44,14 +39,6 @@ the failure in detail (do not proceed to step 2 or attempt any recovery). This g
 confirmed upstream `isolation: "worktree"` bug (Claude Code issues #51596, #37873, #41010) that
 can silently reuse a stale worktree/branch on an 8-hex-char ID-prefix collision — a dirty
 worktree at this point means it isn't the fresh one this task expects.
-
-(A properly isolated worktree never sees another concurrent session's `.claude/worktrees/`
-bookkeeping — that only shows up when this check is run from the main checkout instead. This
-skill only ever runs inside the `dev-team:orchestrator` agent's own isolated worktree — spawned
-that way unconditionally by `workflow-orchestrate` — so reaching the main checkout here would
-mean that guarantee broke somewhere upstream, not that this skill was invoked incorrectly; see
-`workflow-orchestrate/references/orchestration-loop.md` step 0a for the equivalent check at that
-layer.)
 
 ### 2 — Check the context file for already-known values
 

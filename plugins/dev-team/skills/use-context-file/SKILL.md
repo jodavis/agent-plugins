@@ -25,36 +25,8 @@ python3 "<skill-dir>/scripts/compute-context-file.py" "<work-item-id>"
 
 If the script exits non-zero, stop and report the error.
 
-Ensure the file exists (creates it with default frontmatter if missing):
-
-```bash
-python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>"
-```
-
-For the `/implement` pipeline specifically, `workflow-orchestrate` already created this file —
-before it ever spawned the `dev-team:orchestrator` agent that actually drives the pipeline — so
-every skill or agent reached *through* that spawn (including the orchestration loop itself) can
-assume this file already exists and skip this call entirely. Call it yourself only when you're
-resolving a context file that isn't guaranteed to already exist by the time you reach it — e.g.
-`monitor-prs`'s epic-level context file, or `workflow-orchestrate` itself, which is the one place
-responsible for creating a work item's context file in the first place.
-
-`workflow-orchestrate` is also the one place that passes the verbatim invocation text, since it's
-the only caller of this step that's still running inline in the same conversation that received
-it — once a work item's pipeline is handed off to its own `dev-team:orchestrator` spawn, nothing
-later ever has that conversation in context again:
-
-```bash
-python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>" \
-  --invocation-prompt "<verbatim invocation text>"
-```
-
-`--invocation-prompt` is a no-op once the file already exists — it only ever does anything the one
-time the file is created. Omit it entirely unless you are `workflow-orchestrate` itself with a
-genuine single top-level invocation to record (it omits this too for a task spawned out of
-`concurrent-orchestrate`'s own fan-out — see `workflow-orchestrate/SKILL.md` step 1).
-
-If the script exits non-zero, stop and report the error.
+The script will return the path to the context file. If that file does not exist, stop and
+report the error.
 
 ## Reading the context file
 
@@ -104,8 +76,7 @@ the working branch here:
 Skip this whole check if you only need to read context-file fields and won't touch any other
 repository file this turn.
 
-The context file also carries a `<!-- section:Project Configuration -->` body section,
-written by `init-context-file.py` when it first creates the file: the full merged project
+The context file also carries a `<!-- section:Project Configuration -->` body section: the full merged project
 configuration (the same JSON `get-project-configuration` returns), computed once at the start
 of the pipeline workflow. If this section exists, do not use the `get-project-configuration`
 skill again, instead read it from the context file.

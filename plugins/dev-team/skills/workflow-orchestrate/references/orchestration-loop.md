@@ -27,10 +27,8 @@ or any other condition this file's prose doesn't explicitly name — report in a
 you can: what you were doing, the exact error/output you saw, and the state you're leaving things
 in. This is the "anything else" shape in "Ending a turn" below, and it's the one place terseness
 actively hurts: whoever resumes you (or decides not to) is reading this one response to understand
-exactly what went wrong, so it is the exception to the terse-reporting convention the worker/TDD
-agents you spawn otherwise follow — their one-line contract is fine for the routine success/
-failure cases it's designed for, but you should never compress your own report of a genuinely
-unexpected failure down to one line.
+exactly what went wrong, so it is the exception to the terse-reporting convention the worker
+agents you spawn otherwise follow.
 
 ## Ending a turn
 
@@ -42,7 +40,7 @@ yourself after producing one — wait to be resumed.
   `done: <what 1a just dispatched, or "checking prerequisites" if 1a had nothing to dispatch yet>
   — next: <what step 1c's batch is, and why>`
   This `next:` is a fact you already established by actually running the step machine this turn
-  (step 1b) — never a guess about the workflow's shape. A resumption message that is literally
+  (step 1b). A resumption message that is literally
   `continue` means: dispatch exactly that batch, as next turn's own step 1a.
 - **Pipeline fully finished** (`dev_team.py`'s `action == "done"`, found during step 1c) — exactly
   one line: `done: pipeline succeeded — no further turns`, or
@@ -77,11 +75,10 @@ git rev-parse --git-dir
 git rev-parse --git-common-dir
 ```
 
-If both commands print the same path, this session is running from the **main checkout** —
-unlike before this pipeline had a dedicated `dev-team:orchestrator` agent type, this is no longer
-a usage mistake a caller could make and self-correct. Seeing the main checkout here
-means that guarantee broke somewhere upstream — a platform-level worktree bug, not a misuse of this
-file. Stop immediately: do not proceed to step 0b or touch any repository state. Report the 
+If both commands print the same path, this session is running from the **main checkout**.
+Seeing the main checkout here
+means a guarantee broke somewhere upstream — a platform-level worktree bug.
+Stop immediately: do not proceed to step 0b or touch any repository state. Report the
 inconsistency in full detail; do not attempt to work around it yourself.
 
 If the two paths differ, this session is correctly isolated — continue to step 0b.

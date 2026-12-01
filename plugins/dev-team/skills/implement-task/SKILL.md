@@ -8,6 +8,14 @@ You are reading the workflow context file to find a task brief, dispatching each
 component to the skill that matches its testing tier, triaging any exit-criteria work that
 isn't captured by a declared component, and committing changes locally to the repo.
 
+**Never attempt to:**
+- Use the `developer-standards` skill to load project code guidelines and quality gates.
+- Read project documentation regarding code style or design guidelines.
+
+Your job is to create a working implementation. Another agent will take that implementation
+and use it to create a design that meets project expectations. Don't spend extra effort thinking
+about style or design.
+
 ## Steps
 
 ### 1 — Get information about the current task
@@ -24,7 +32,7 @@ If the returned brief is empty, stop and report:
 
 > No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
 
-**IMPORTANT**: In this workflow, full validation is the responsibility of another agent. Build and test only the code you modified — do not run the full validation suite. Coding-convention and design-quality compliance is also the responsibility of another agent (the refactoring step that follows); focus on making the brief's exit criteria work.
+**IMPORTANT**: In this workflow, full validation is the responsibility of another agent. Build and test only the code you modified — do not run the full validation suite. Coding-convention and design-quality compliance is also the responsibility of another agent; focus on making the brief's exit criteria work.
 
 ### 3 — Understand the task
 

@@ -38,7 +38,7 @@ testing:
   enable-review-probes: true
 
 concurrency:
-  max-parallel-tasks: 3
+  max-parallel-tasks: 1
 
 attribution:
   message: null
