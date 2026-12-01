@@ -34,9 +34,17 @@ Check the arguments, in order:
 Invoke the `workflow-orchestrate` skill with arguments:
 `--work-item-id <work-item-id> --workflow implement-task-plan`
 
+`workflow-orchestrate` runs inline, in this same conversation — it finds this command's own
+verbatim invocation text itself (to record on the context file) and records it there; nothing
+here needs to compute or pass it along.
+
 Then stop.
 
 ### 3 — Run the concurrent workflow
 
 Invoke the `concurrent-orchestrate` skill with arguments:
 `--target-mode <up-to|list> --target <key, or comma-separated keys>`
+
+This command's own invocation text is not threaded through this path — each target task gets its
+own task-specific brief rather than one shared top-level prompt, and deciding how (or whether)
+the two should combine is a separate design question from this one.

@@ -1,11 +1,10 @@
 ---
 name: ensure-working-branch
 user-invocable: false
+description: Only use when instructed.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `git-repo` section
-(preferred). Full-file override remains available as an escape hatch: place a `SKILL.md` in
-`.claude/skills/ensure-working-branch/` to replace this skill's process entirely.
+Configure this via `get-project-configuration`'s `git-repo` section.
 
 `task-work-item` / `feature-work-item` — see `get-project-configuration`'s `work-tracking`
 section for the definitions used throughout this skill.
@@ -22,12 +21,7 @@ the sibling `workflow-orchestrate` skill's `task_dependencies.py`, so no separat
 directly on whichever of its own declared dependencies is furthest along the epic's stack (or the
 feature branch, if it has none) — never registered into the epic's `gh stack` itself. That
 registration is `add-to-pr-stack`'s sole job, and only happens once this task's own PR has been
-signed off (see that skill). This is a deliberate split: `gh stack`'s local stack-membership state
-is worktree-private (ADR-370 finding #1, `work-with-stacked-prs/SKILL.md`), so registering here —
-in whatever fresh per-task worktree `concurrent-orchestrate` spawned this task into — would race
-against `monitor-stack`'s own shared-worktree view of the same stack. `add-to-pr-stack` avoids
-that entirely by using `gh stack link`, the one operation that doesn't need local tracking state
-at all.
+signed off (see that skill). 
 
 ## Configured behavior
 
@@ -45,11 +39,6 @@ the failure in detail (do not proceed to step 2 or attempt any recovery). This g
 confirmed upstream `isolation: "worktree"` bug (Claude Code issues #51596, #37873, #41010) that
 can silently reuse a stale worktree/branch on an 8-hex-char ID-prefix collision — a dirty
 worktree at this point means it isn't the fresh one this task expects.
-
-(A properly isolated worktree never sees another concurrent session's `.claude/worktrees/`
-bookkeeping — that only shows up when this check is run from the main checkout instead. See
-`workflow-orchestrate`'s own preflight check, which stops before this skill would ever run in
-that situation.)
 
 ### 2 — Check the context file for already-known values
 

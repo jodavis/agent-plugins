@@ -519,14 +519,9 @@ class TestProjectConfiguration:
 
 
 class TestProjectConfigurationHelper:
-    def test_uses_cached_value_without_calling_load_project_config(self, monkeypatch):
-        import dev_team
+    def test_uses_cached_value(self):
         from dev_team import PipelineContext, _project_configuration
 
-        def _fail(repo_root):
-            raise AssertionError("_load_project_config should not be called when cached")
-
-        monkeypatch.setattr(dev_team, "_load_project_config", _fail)
         ctx = PipelineContext(work_item_id="ADR-TEST", project_configuration='{"a": 1}')
 
         assert _project_configuration(ctx) == {"a": 1}
@@ -1323,10 +1318,6 @@ class TestValidateStepGetActions:
         import dev_team
         from dev_team import ValidateStep, _resolve_validation_script
 
-        def _fail(repo_root):
-            raise AssertionError("_load_project_config should not be called when cached")
-
-        monkeypatch.setattr(dev_team, "_load_project_config", _fail)
         monkeypatch.setattr(dev_team, "REPO_ROOT", tmp_path)
         config = {"validation": ["scripts/validate.sh"]}
         ctx, context_path = self._make_ctx(
@@ -1557,6 +1548,81 @@ class TestCreatePrStep:
 
 
 # ---------------------------------------------------------------------------
+# RefactorStep
+# ---------------------------------------------------------------------------
+
+class TestRefactorStep:
+    def _make_ctx(self, tmp_path, **kwargs):
+        from dev_team import PipelineContext
+        ctx = PipelineContext(work_item_id="ADR-TEST", **kwargs)
+        context_path = tmp_path / "ctx.md"
+        ctx.save(context_path)
+        return ctx, context_path
+
+    def test_get_actions_returns_spawn_descriptor_when_no_refactor_summary_yet(self, tmp_path):
+        from dev_team import RefactorStep
+        ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
+        step = RefactorStep(ctx, context_path)
+
+        actions = step.get_actions()
+
+        assert len(actions) == 1
+        assert actions[0]["action"] == "spawn_agent"
+        assert actions[0]["agent"] == "dev-team:refactorer"
+        assert actions[0]["skill"] == "refactor-task"
+        assert actions[0]["write_section"] == "Refactor Summary"
+        assert actions[0]["read_sections"] == ["Researcher Brief", "Implementation Summary"]
+
+    def test_get_actions_includes_fix_sections_in_read_sections(self, tmp_path):
+        from dev_team import RefactorStep
+        ctx, context_path = self._make_ctx(
+            tmp_path, work_summaries=["# Summary", "# Fix 1"],
+        )
+        step = RefactorStep(ctx, context_path)
+
+        actions = step.get_actions()
+
+        assert actions[0]["read_sections"] == [
+            "Researcher Brief", "Implementation Summary", "Fix 1",
+        ]
+
+    def test_get_actions_returns_empty_once_refactor_summary_present(self, tmp_path):
+        from dev_team import RefactorStep
+        ctx, context_path = self._make_ctx(
+            tmp_path, work_summaries=["# Summary"], refactor_summary="# Refactor done",
+        )
+        step = RefactorStep(ctx, context_path)
+
+        assert step.get_actions() == []
+
+    def test_handle_results_returns_refactor_done_and_resets_failures_on_success(self, tmp_path):
+        from dev_team import RefactorStep
+        ctx, context_path = self._make_ctx(
+            tmp_path, refactor_summary="# Refactor done", consecutive_failures=2,
+        )
+        step = RefactorStep(ctx, context_path)
+
+        trigger = step.handle_results()
+
+        assert trigger == "refactor_done"
+        assert ctx.consecutive_failures == 0
+
+    def test_handle_results_increments_failures_when_no_refactor_summary_written(self, tmp_path):
+        """Failure path: agent ran but did not write a Refactor Summary section. Still
+        returns refactor_done (no dedicated retry edge, mirroring CreatePrStep/
+        AddToPrStackStep's own precedent), but consecutive_failures is incremented for
+        troubleshooter escalation."""
+        from dev_team import RefactorStep
+        ctx, context_path = self._make_ctx(tmp_path)
+        step = RefactorStep(ctx, context_path)
+
+        trigger = step.handle_results()
+
+        assert trigger == "refactor_done"
+        assert ctx.consecutive_failures == 1
+
+
+# ---------------------------------------------------------------------------
 # AddToPrStackStep
 # ---------------------------------------------------------------------------
 
@@ -1776,7 +1842,8 @@ class TestEventNamePerStep:
 
     @pytest.mark.parametrize("step_class_name,expected_event", [
         ("PlanStep", "plan"),
-        ("ImplementStep", "implement"),
+        ("BuildStep", "implement"),
+        ("RefactorStep", "refactor"),
         ("ValidateStep", "validate"),
         ("CreatePrStep", "create-pr"),
         ("ReviewStep", "review"),
@@ -1867,7 +1934,7 @@ class TestHookPhaseGating:
         ctx, context_path = self._make_ctx(tmp_path)
 
         action = {"action": "spawn_agent", "skill": "implement-task"}
-        step = _StubStep([action], "impl_done")
+        step = _StubStep([action], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
@@ -1901,7 +1968,7 @@ class TestHookPhaseGating:
         )
 
         action = {"action": "spawn_agent", "skill": "implement-task"}
-        step = _StubStep([action], "impl_done")
+        step = _StubStep([action], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
@@ -1926,7 +1993,7 @@ class TestHookPhaseGating:
         ctx.hook_phase = "before"
 
         action = {"action": "spawn_agent", "skill": "implement-task"}
-        step = _StubStep([action], "impl_done")
+        step = _StubStep([action], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
@@ -1957,7 +2024,7 @@ class TestHookPhaseGating:
         ctx.hook_phase = "main"  # before-hook already ran; main action still pending
 
         action = {"action": "spawn_agent", "skill": "implement-task"}
-        step = _StubStep([action], "impl_done")
+        step = _StubStep([action], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
@@ -1978,23 +2045,23 @@ class TestHookPhaseGating:
         )
         ctx.hook_phase = "main"  # before-hook already ran; no after-implement configured
 
-        step = _StubStep([], "impl_done")  # main action now resolved
+        step = _StubStep([], "build_done")  # main action now resolved
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
         trigger = pipeline._do_get_actions_and_exit(step)
 
-        assert trigger == "impl_done"
+        assert trigger == "build_done"
         assert ctx.hook_phase == ""
 
     def test_after_hook_dispatches_based_on_trigger(self, tmp_path, monkeypatch):
         captured: dict = {}
         self._expect_exit_with_actions_captures(monkeypatch, captured)
         ctx, context_path = self._make_ctx(
-            tmp_path, {"after-implement-impl_done": {"notify": "Post a status update"}},
+            tmp_path, {"after-implement-build_done": {"notify": "Post a status update"}},
         )
 
-        step = _StubStep([], "impl_done")  # inline: the main action's data is already present
+        step = _StubStep([], "build_done")  # inline: the main action's data is already present
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
@@ -2008,23 +2075,23 @@ class TestHookPhaseGating:
             "context_file": str(context_path),
         }]
         assert ctx.hook_phase == "after"
-        assert ctx.pending_trigger == "impl_done"
+        assert ctx.pending_trigger == "build_done"
         assert step.called
 
     def test_resuming_after_after_hook_returns_trigger(self, tmp_path):
         ctx, context_path = self._make_ctx(
-            tmp_path, {"after-implement-impl_done": {"notify": "Post a status update"}},
+            tmp_path, {"after-implement-build_done": {"notify": "Post a status update"}},
         )
         ctx.hook_phase = "after"
-        ctx.pending_trigger = "impl_done"
+        ctx.pending_trigger = "build_done"
 
-        step = _StubStep([], "impl_done")
+        step = _StubStep([], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
         trigger = pipeline._do_get_actions_and_exit(step)
 
-        assert trigger == "impl_done"
+        assert trigger == "build_done"
         assert ctx.hook_phase == ""
         assert ctx.pending_trigger == ""
         assert not step.called  # handle_results() was not called again to get here
@@ -2037,10 +2104,10 @@ class TestHookPhaseGating:
         captured: dict = {}
         self._expect_exit_with_actions_captures(monkeypatch, captured)
         ctx, context_path = self._make_ctx(
-            tmp_path, {"after-implement-impl_done": {"notify": "Post a status update"}},
+            tmp_path, {"after-implement-build_done": {"notify": "Post a status update"}},
         )
         ctx.hook_phase = "after"
-        ctx.pending_trigger = "impl_done"
+        ctx.pending_trigger = "build_done"
 
         get_actions_call_count = {"n": 0}
 
@@ -2059,18 +2126,18 @@ class TestHookPhaseGating:
 
         trigger = pipeline._do_get_actions_and_exit(step)
 
-        assert trigger == "impl_done"
+        assert trigger == "build_done"
         assert get_actions_call_count["n"] == 0
 
     def test_handle_results_called_exactly_once_across_a_pending_after_hook(self, tmp_path, monkeypatch):
         captured: dict = {}
         self._expect_exit_with_actions_captures(monkeypatch, captured)
         ctx, context_path = self._make_ctx(
-            tmp_path, {"after-implement-impl_done": {"notify": "Post a status update"}},
+            tmp_path, {"after-implement-build_done": {"notify": "Post a status update"}},
         )
 
         call_count = {"n": 0}
-        step = _StubStep([], "impl_done")
+        step = _StubStep([], "build_done")
         step.EVENT_NAME = "implement"
         real_handle_results = step.handle_results
 
@@ -2085,18 +2152,18 @@ class TestHookPhaseGating:
             pipeline._do_get_actions_and_exit(step)  # dispatches the after-hook
         trigger = pipeline._do_get_actions_and_exit(step)  # resumes, returns the trigger
 
-        assert trigger == "impl_done"
+        assert trigger == "build_done"
         assert call_count["n"] == 1
 
     def test_after_hook_merges_trigger_specific_before_unconditional(self, tmp_path, monkeypatch):
         captured: dict = {}
         self._expect_exit_with_actions_captures(monkeypatch, captured)
         ctx, context_path = self._make_ctx(tmp_path, {
-            "after-implement-impl_done": {"notify": "Post a status update"},
+            "after-implement-build_done": {"notify": "Post a status update"},
             "after-implement": {"log": "Log the outcome"},
         })
 
-        step = _StubStep([], "impl_done")
+        step = _StubStep([], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 
@@ -2113,7 +2180,7 @@ class TestHookPhaseGating:
         })
 
         action = {"action": "spawn_agent", "skill": "implement-task"}
-        step = _StubStep([action], "impl_done")
+        step = _StubStep([action], "build_done")
         step.EVENT_NAME = "implement"
         pipeline = self._make_pipeline(ctx, context_path, step)
 

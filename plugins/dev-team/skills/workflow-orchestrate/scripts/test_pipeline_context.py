@@ -312,6 +312,7 @@ class TestPipelineContextBodySections:
             pytest.param("signoff_research", "Checked prior signoff cycles for regressions.", id="signoff_research"),
             pytest.param("signoff_build_result", "Build passed on signoff attempt 2.", id="signoff_build_result"),
             pytest.param("validate_result", "All exit criteria satisfied.", id="validate_result"),
+            pytest.param("refactor_summary", "Renamed types to match naming convention.", id="refactor_summary"),
         ],
     )
     def test_save_then_load_roundtrips_body_section(self, tmp_path, field_name, value):

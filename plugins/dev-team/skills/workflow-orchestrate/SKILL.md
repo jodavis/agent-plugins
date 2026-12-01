@@ -1,6 +1,7 @@
 ---
 name: workflow-orchestrate
 user-invocable: false
+description: Only use when instructed.
 ---
 
 ## Arguments
@@ -14,209 +15,64 @@ path; it is not an environment variable.
 
 ## Role
 
-You are the orchestration loop for the dev-team pipeline. You drive the step machine
-by invoking `dev_team.py` repeatedly, parsing its JSON output, and spawning the
-appropriate agent for each step.
-
-**Never attempt to:**
-- Fix build errors, test failures, or code review comments yourself
-- Invoke agent skills directly
-- Edit source files or test files
-- Take any action beyond what the JSON descriptor instructs
-
-**On any termination outside the normal `"done"` path** — an unhandled exception, a descriptor
-shape that matches none of step 2c's cases, a tool failure the troubleshooter loop doesn't cover,
-or any other condition this skill's prose doesn't explicitly name — report in as much detail as
-you can: what you were doing, the exact error/output you saw, and the state you're leaving
-things in. This session's own final message is the only record a caller (whether that's
-`concurrent-orchestrate`, watching this session run in the background, or a human) gets of what
-went wrong, so it is the one place terseness actively hurts. This is the exception to the
-terse-reporting convention the worker/TDD agents you spawn otherwise follow — their one-line
-contract is fine for the routine success/failure cases it's designed for, but you should never
-compress your own report of a genuinely unexpected failure down to one line.
+You resolve the work item's context file (creating it on first use) and spawn the isolated
+`dev-team:orchestrator` sub-agent that actually drives the pipeline, then drive that sub-agent
+turn by turn until its pipeline finishes. You run inline, in the same conversation as whatever
+invoked you — you are *not* the thing that gets spawned into isolation; the sub-agent is. Don't
+drive the step machine yourself, don't spawn workers yourself, and don't read the orchestration
+loop's own instructions — all of that is the sub-agent's job, described in
+`references/orchestration-loop.md`, which you hand it without reading yourself.
 
 ## Steps
 
-### 0 — Preflight checks
+### 1 — Resolve and create the context file
 
-#### 0a — Verify this session is running from an isolated worktree, not the main checkout
+Use the `create-context-file` skill to resolve `<work-item-id>`'s context file path, creating it
+if it doesn't exist yet. Call the result `<context_file>`.
 
-Every later step — branch checkouts, commits, and every downstream skill's own worktree-
-freshness check — assumes this session's own working directory is a linked `git worktree`
-dedicated to this one task, never the main checkout shared by every other session and every
-other concurrent task. Confirm that before anything else, even before step 0b:
+If there's a single top-level command invocation visible earlier in your own conversation that
+names exactly this work item (e.g. a plain `/implement ADR-310`) — this is a direct continuation
+of it, since you run inline rather than as a separate spawn. Find its verbatim text and pass it as
+`create-context-file`'s `--invocation-prompt`. If instead you're handling one task out of several
+in a fan-out (`concurrent-orchestrate`), there's no single invocation describing just this one
+task — omit it.
 
-```bash
-git rev-parse --git-dir
-git rev-parse --git-common-dir
-```
+This is a no-op if the context file already exists (a resumed run) — safe to always run, no
+branching of your own needed.
 
-If both commands print the same path, this session is running from the **main checkout** — stop
-immediately: do not proceed to step 0b or touch any repository state. Report clearly that this
-pipeline must be spawned into its own isolated worktree (`isolation: "worktree"` on the `Agent`
-call — the same way `concurrent-orchestrate` already spawns both `workflow-orchestrate` and
-`monitor-prs`) before it starts, and recommend the caller re-invoke it that way. Running
-directly from the main checkout risks mutating the user's own working directory, and produces
-false-positive dirty-worktree signals downstream from other concurrent sessions' own
-`.claude/worktrees/<agent-id>` bookkeeping (which is only ever visible from the main checkout's
-own working directory in the first place — a properly isolated worktree never sees it).
-
-If the two paths differ, this session is correctly isolated — continue to step 0b.
-
-#### 0b — Verify `python3` is available
-
-Every step below drives `dev_team.py` (and every script it delegates to) through `python3` —
-nothing in this workflow works without it. Before running step 1 for the first time this
-session, confirm the interpreter is present:
-
-```bash
-command -v python3
-```
-
-If this reports nothing (a non-zero exit), stop immediately and report to the user that
-`python3` is required but was not found on this system, rather than proceeding and failing on
-the first script invocation with a less obvious "command not found" error.
-
-### 1 — Compute context file path
-
-```bash
-python3 "<skill-dir>/scripts/get_context_path.py" "<work-item-id>"
-```
-
-### 2 — Orchestration loop
-
-Repeat the following until `action == "done"` or a terminal condition is reached.
-
-#### 2a — Run the step machine
-
-```bash
-python3 -u <skill-dir>/scripts/dev_team.py <work-item-id> \
-  --workflow <skill-dir>/assets/<workflow>.md \
-  --context-file <context_file>
-```
-
-Capture all stdout. The last JSON array on stdout is the action descriptor list.
-
-#### 2b — Parse the descriptor array
-
-Display any non-JSON stdout lines as status updates to the user.
-
-Extract the last line from stdout that is a valid JSON array (starts with `[`).
-
-If the descriptors contain any `"message"` fields, use them to describe to the user
-what work is being done before spawning the next agents.
-
-#### 2c — Branch on action
-
-Let `descriptors` be the parsed JSON array. The array always has at least one item.
-
-**If `descriptors` is a single-item array and `descriptors[0].action == "done"`:**
-- If `result == "success"`: report success to the user and stop.
-- If `result == "failed"`: before reporting, check the task's own brief for an **External
-  dependencies** sub-heading (#209) — a declared, still-genuinely-blocked external dependency
-  explains a legitimate exhaustion that no further fix attempt could have resolved, rather than a
-  code-level bug. Mention it in your report to the user if present. Report the failure reason
-  (and, if found, the external dependency it's blocked on) to the user and stop.
-
-**If `descriptors` is a single-item array and `descriptors[0].skill == "troubleshooter"`:**
-
-Run the troubleshooter agent (see below) with `problem: <descriptors[0].trigger`.
-
-**All other lists (multiple items, a single `spawn_agent`/`run_script`/`hooks` item):**
-
-Dispatch all items in parallel:
-
-```
-results = await [
-  Agent(
-    subagent_type=<item.agent>,
-    prompt="Invoke the `workflow-worker` skill with arguments:
---context-file <context_file>
---write-section <item.write_section>
---skill <item.skill>
---skill-args <item.args>"
-  )  if item.action == "spawn_agent"  else
-
-  Agent(
-    subagent_type="dev-team:script-runner",
-    prompt="Invoke the `workflow-script` skill with arguments:
---context-file <context_file>
---write-section <item.write_section>
---command <item.command>
---log-file <item.log_file>"
-  )  if item.action == "run_script"  else
-
-  Agent(
-    subagent_type="dev-team:hook-runner",
-    prompt="Invoke the `run-hook-instructions` skill with arguments:
---instructions <item.instructions as JSON>
---context-file <context_file>"
-  )  if item.action == "hooks"
-
-  for item in descriptors
-]
-```
-
-Omit `--skill-args` for `spawn_agent` items where `item.args` is empty.
-Omit `--command` arguments that are empty.
-A `hooks` item carries no `agent`/`skill`/`write_section` fields — it always dispatches to
-`dev-team:hook-runner` running `run-hook-instructions`, and (per the confirmed "no write-back"
-design) its result is only logged and checked below, never written to the context file.
-
-Log each result:
-```
-[<work-item-id>] <item.skill or item.command or "hooks">: <result>
-```
-
-If any result is anything other than `successful` (case-insensitive), run the troubleshooter agent (see below) —
-**except** a result starting with `skipped:` (case-insensitive), which marks a known, unfixable-by-any-agent
-condition the operation itself already recognized and decided not to treat as a failure (e.g. `work-with-pr`'s
-`request-review` on a reviewer who isn't a repo collaborator, #254). Log it exactly like any other result — it
-just doesn't trigger a troubleshooter spawn on its own.
-
-**If `descriptors` matches none of the shapes above** (e.g. an unrecognized `action` value, a
-single-item array whose one item is neither `"done"` nor `troubleshooter`): do not guess and
-proceed — this is an unknown condition. Run the troubleshooter agent (see below) with
-`problem: <the raw descriptors JSON, what shape you expected, and why it didn't match>`. Only if
-the troubleshooter itself returns `"terminate"` do you fall back to stopping and reporting it in
-full detail per this skill's Role section above: the raw `descriptors` JSON, what shape you
-expected, and why it didn't match.
-
-### 3 — Error handling
-
-If `dev_team.py` exits with a non-zero code, run the troubleshooter agent (see below).
-
-## Running the troubleshooter agent
-
-When a problem occurs with the workflow, don't try to fix it. Spawn the troubleshooter agent to investigate:
+### 2 — Spawn the orchestrator
 
 ```
 Agent(
-  subagent_type="dev-team:troubleshooter",
-  prompt="""Invoke the `dev-team:workflow-troubleshoot` skill with arguments:
---context-file <context_file>
---problem "<problem_description>"
-"""
+  subagent_type: "dev-team:orchestrator",
+  isolation: "worktree",
+  prompt: "Read <skill-dir>/references/orchestration-loop.md and follow its instructions exactly,
+using these arguments:
+--work-item-id <work-item-id> --workflow <workflow> --context-file <context_file>"
 )
 ```
 
-Handle the outcome (a JSON object with `action` field):
-- `"continue"` → continue the loop (the troubleshooter has edited the context file)
-- `"terminate"` → report the reason to the user and stop
-- `"needs_user_input"` →
-  1. Ask the user the troubleshooter's question
-  2. Write the user's answer to the `troubleshooter_input` frontmatter key in the
-     context file by passing the answer via stdin:
-     ```bash
-     python3 -c "
-     from pathlib import Path; import re, sys
-     path = Path('<context_file>')
-     answer = sys.stdin.read().strip()
-     text = path.read_text(encoding='utf-8')
-     text = re.sub(r'troubleshooter_input:.*', lambda m: f'troubleshooter_input: {answer}', text)
-     path.write_text(text, encoding='utf-8')
-     " <<'ANSWER_HEREDOC'
-     <user_answer>
-     ANSWER_HEREDOC
-     ```
-  3. Call the troubleshooter again with the user's input
+The orchestrator always does exactly one unit of work per turn, then ends its turn and waits to be
+resumed (see `references/orchestration-loop.md`'s "Ending a turn") — there is no mode where it
+runs the whole pipeline to completion on its own.
+
+### 3 — Drive it
+
+You now have this orchestrator's agent ID from the spawn above. Loop:
+
+1. **Classify** its latest response:
+   - Starts with `done: pipeline` → **terminal**.
+   - Doesn't match the terse `done: ... — next: ...` shape and poses a question → **question**.
+   - Any other unexpected shape (a full-detail report that isn't a question) → **terminal**
+     (treat as a failure).
+   - Otherwise (`done: ... — next: ...`) → **routine**.
+2. **Terminal:** report it — directly to the user if you're driving this task end-to-end right
+   now (e.g. `implement.md`'s single-task path), or by whatever means your own instructions
+   already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
+   reporting). Stop following this procedure for this task.
+3. **Question:** get it in front of a human — directly, if that's you right now, or by whatever
+   means your own instructions use — then `SendMessage(to: <this task's agent id>, message: <the
+   answer>)` once you have one, and repeat from 1.
+4. **Routine:** note the progress — show the user directly, or log it, depending on your own
+   situation — then `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat
+   from 1.

@@ -1,11 +1,10 @@
 ---
 name: identify-project-work-items
 user-invocable: false
+description: Only use when instructed.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s `work-tracking`
-section (preferred). Full-file override remains available as an escape hatch: place a `SKILL.md`
-in `.claude/skills/identify-project-work-items/` to replace this skill's process entirely.
+Configure this via `get-project-configuration`'s `work-tracking` section.
 
 ## Configured behavior
 

@@ -34,6 +34,7 @@ class PipelineContext:
     added_to_stack: bool = field(default=False, metadata=FRONTMATTER_FIELD)
     hook_phase: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_trigger: str = field(default="", metadata=FRONTMATTER_FIELD)
+    invocation_prompt: str = ""
     project_configuration: str = ""
     started: datetime.datetime = field(default_factory=datetime.datetime.now, metadata=FRONTMATTER_FIELD)
     last_updated: datetime.datetime = field(default_factory=datetime.datetime.now, metadata=FRONTMATTER_FIELD)
@@ -47,6 +48,7 @@ class PipelineContext:
     signoff_research: str = ""
     signoff_build_result: str = ""
     validate_result: str = ""
+    refactor_summary: str = ""
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()
@@ -86,6 +88,9 @@ class PipelineContext:
             "",
         ]
 
+        if self.invocation_prompt:
+            lines += ["<!-- section:Invocation -->", "", self.invocation_prompt.strip(), ""]
+
         if self.project_configuration:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
 
@@ -117,6 +122,9 @@ class PipelineContext:
 
         if self.validate_result:
             lines += ["<!-- section:Validate Result -->", "", self.validate_result.strip(), ""]
+
+        if self.refactor_summary:
+            lines += ["<!-- section:Refactor Summary -->", "", self.refactor_summary.strip(), ""]
 
         log_links = []
         if self.build_log:
@@ -194,6 +202,7 @@ class PipelineContext:
         ctx.extra_frontmatter = {
             k: v for k, v in meta.items() if k not in KNOWN_FRONTMATTER_KEYS
         }
+        ctx.invocation_prompt = sections.get("Invocation", "")
         ctx.project_configuration = sections.get("Project Configuration", "")
         ctx.workspace_setup = sections.get("Workspace Setup", "")
         ctx.brief = sections.get("Researcher Brief", "")
@@ -203,6 +212,7 @@ class PipelineContext:
         ctx.signoff_research = sections.get("Signoff Research", "")
         ctx.signoff_build_result = sections.get("Signoff Build Result", "")
         ctx.validate_result = sections.get("Validate Result", "")
+        ctx.refactor_summary = sections.get("Refactor Summary", "")
         if "Implementation Summary" in sections:
             ctx.work_summaries = [sections["Implementation Summary"]]
             i = 1

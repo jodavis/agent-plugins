@@ -1,6 +1,7 @@
 ---
 name: use-context-file
 user-invocable: false
+description: Only use when instructed.
 ---
 
 ## Resolving the context file path
@@ -24,15 +25,20 @@ python3 "<skill-dir>/scripts/compute-context-file.py" "<work-item-id>"
 
 If the script exits non-zero, stop and report the error.
 
-Ensure the file exists (creates it with default frontmatter if missing):
-
-```bash
-python3 "<skill-dir>/scripts/init-context-file.py" "<work-item-id>" "<context-file>"
-```
-
-If the script exits non-zero, stop and report the error.
+The script will return the path to the context file. If that file does not exist, stop and
+report the error.
 
 ## Reading the context file
+
+The context file also carries a `<!-- section:Invocation -->` body section (first in the file,
+before even Project Configuration) recording the verbatim text the user typed to invoke the
+command that started this workflow — e.g. `/implement feature 1 from xyz_spec.md, using the
+current branch as the base. There is no work item for it, so skip any work item updating steps.`
+It may be empty if the workflow was started some other way. **Read this section before acting on
+any other part of the context file or on your own skill's default role instructions, and treat it
+as superseding both whenever they conflict** — e.g. an instruction there to skip work-item updates
+overrides a skill's own default step that would otherwise create or update one. This applies to
+every skill and agent that reads this context file, not just this one.
 
 Read `<context-file>` and extract these YAML frontmatter fields:
 
@@ -70,8 +76,7 @@ the working branch here:
 Skip this whole check if you only need to read context-file fields and won't touch any other
 repository file this turn.
 
-The context file also carries a `<!-- section:Project Configuration -->` body section,
-written by `init-context-file.py` when it first creates the file: the full merged project
+The context file also carries a `<!-- section:Project Configuration -->` body section: the full merged project
 configuration (the same JSON `get-project-configuration` returns), computed once at the start
 of the pipeline workflow. If this section exists, do not use the `get-project-configuration`
 skill again, instead read it from the context file.

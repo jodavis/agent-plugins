@@ -1,6 +1,7 @@
 ---
 name: component-taxonomy
 user-invocable: false
+description: Only use when instructed.
 ---
 
 ## Component taxonomy
@@ -16,8 +17,8 @@ Every planned component is classified as exactly one of:
   pass-through methods just to pad out coverage.
 - **Testable** — owns logic, isolated from its dependencies via dependency injection. This
   is where TDD-style verification applies in full. "Testable" names a tier of *risk*, not a
-  specific mechanism — most Testable components are verified with the tdd-tester/tdd-implementer
-  ping-pong protocol against unit tests, but some carry the same logic risk without fitting
+  specific mechanism — most Testable components are verified directly against unit tests
+  (`implement-tdd`'s test-first steps), but some carry the same logic risk without fitting
   Arrange-Act-Assert unit tests (agent-skill prose is the clearest example in this repo).
   Those are still Testable; they're verified by whatever mechanism actually fits (e.g.
   evals), under the same red/green, one-behavior-at-a-time discipline.

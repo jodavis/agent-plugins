@@ -35,9 +35,10 @@ testing:
   test-file-patterns:
     - test_*.py
     - "*_test.py"
+  enable-review-probes: true
 
 concurrency:
-  max-parallel-tasks: 3
+  max-parallel-tasks: 1
 
 attribution:
   message: null
@@ -56,6 +57,8 @@ instructions:
   after-research:
   before-implement:
   after-implement:
+  before-refactor:
+  after-refactor:
   before-fix:
   after-fix:
   before-validate:

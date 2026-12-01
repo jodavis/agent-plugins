@@ -2,14 +2,12 @@
 name: developer-standards
 user-invocable: false
 description: >
-  Use when planning new code, writing code, or reviewing code.
-  Loads project code guidelines and quality gates from CONTRIBUTING.md and CLAUDE.md.
+  Use when refactoring code for design and style compliance, fixing build/review issues, or
+  reviewing code. Loads project code guidelines and quality gates from a list of files in the
+  project configuration.
 ---
 
-**Extension point skill** — configure this via `get-project-configuration`'s
-`developer-standards` section (preferred). Full-file override remains available as an escape
-hatch: place a `SKILL.md` in `.claude/skills/developer-standards/` to replace this skill's
-process entirely.
+Configure this via `get-project-configuration`'s `developer-standards` section.
 
 ## Configured behavior
 

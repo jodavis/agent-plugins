@@ -1,6 +1,7 @@
 ---
 name: get-project-configuration
 user-invocable: false
+description: Only use when instructed.
 ---
 
 ## Getting the merged configuration
@@ -132,10 +133,10 @@ validation:
 
 ### `testing.test-file-patterns` — list of glob patterns
 
-Glob patterns (matched against a file's basename) that identify a test file, used by the TDD
-trio driver to keep `tdd-tester` scoped to test files and `tdd-implementer` scoped to production
-files. Defaults to Python's `test_*.py` / `*_test.py` convention; override for a project using a
-different language or naming convention, e.g.:
+Glob patterns (matched against a file's basename) that identify a test file, used to distinguish
+test files from production files when a step needs to scope which files it may touch. Defaults to
+Python's `test_*.py` / `*_test.py` convention; override for a project using a different language
+or naming convention, e.g.:
 
 ```yaml
 testing:
@@ -143,6 +144,13 @@ testing:
     - "*.test.ts"
     - "*.spec.ts"
 ```
+
+### `testing.enable-review-probes` — boolean
+
+Whether the `review` skill's testing sub-reviewer may add and commit new probing test methods for
+coverage gaps it finds (see `skills/review/references/testing-review.md`). Defaults to `true`.
+Set to `false` for a project that doesn't want new commits appearing mid-review — the sub-reviewer
+still reports the same coverage gaps as findings, it just never writes a file.
 
 ### `attribution.message` — string, or `null`
 

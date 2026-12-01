@@ -21,9 +21,8 @@ Then stop.
 ### 2 — Invoke the monitor directly, in this session
 
 Like `/watch-stack`, this command is always a direct, user-initiated action — there is no other
-pipeline running in this session for the monitor to collide with, and no `concurrent-orchestrate`
-auto-start equivalent for PR mode. Invoke the skill directly — no `Agent` spawn, no
-`isolation: "worktree"`:
+pipeline running in this session for the monitor to collide with. Invoke the skill directly — no
+`Agent` spawn, no `isolation: "worktree"`:
 
 Invoke the `monitor-prs` skill with arguments:
 --pr-numbers <comma-separated PR numbers from step 1>

@@ -2,8 +2,9 @@
 stateDiagram-v2
     [*] --> init
     init --> planning : setup_done
-    planning --> implementing : ready
-    implementing --> validating : impl_done
+    planning --> building : ready
+    building --> refactoring : build_done
+    refactoring --> validating : refactor_done
     validating --> fixing : build_failed
     validating --> fixing : tests_failed
     validating --> creating_pr : clean
