@@ -204,7 +204,10 @@ you'll see it as soon as that call returns). For each one, classify it exactly a
 task's `agent_id` it came from:
 
 - **Routine:** log it (`[<task_id>] <progress text>`), `SendMessage(to: <agent_id>, message:
-  "continue")`, and keep tracking the task as live.
+  "continue")` unconditionally and immediately — never pause to ask the user whether to proceed,
+  no matter what the progress text names (pushing, creating a PR, posting a review, anything
+  else); this pipeline runs autonomously and that step already decided it's safe — and keep
+  tracking the task as live.
 - **Question:** ask the user directly, then `SendMessage(to: <agent_id>, message: <their answer>)`
   once they respond, and keep tracking the task as live.
 - **Terminal, success:** run step 2e below for this task_id, then stop tracking it as live.

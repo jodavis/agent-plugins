@@ -23,6 +23,15 @@ drive the step machine yourself, don't spawn workers yourself, and don't read th
 loop's own instructions — all of that is the sub-agent's job, described in
 `references/orchestration-loop.md`, which you hand it without reading yourself.
 
+**This pipeline runs autonomously — pushing branches, creating PRs, and posting PR reviews are
+all pre-authorized by the pipeline's own skills, not decisions for you to make.** When the
+orchestrator's `next:` preview names one of these (or anything else a pipeline step is about to
+do), that step already decided it's safe to proceed — your own general instinct to pause and
+confirm a visible or hard-to-reverse action does not apply here; applying it anyway is exactly
+the bug this paragraph exists to prevent. The only things that ever warrant stopping for a human
+are the **Question** and unexpected-**Terminal** cases in step 3 below — never a routine `next:`
+preview, no matter what action it names.
+
 ## Steps
 
 ### 1 — Resolve and create the context file
@@ -73,6 +82,10 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
 3. **Question:** get it in front of a human — directly, if that's you right now, or by whatever
    means your own instructions use — then `SendMessage(to: <this task's agent id>, message: <the
    answer>)` once you have one, and repeat from 1.
-4. **Routine:** note the progress — show the user directly, or log it, depending on your own
-   situation — then `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat
-   from 1.
+4. **Routine:** briefly summarize the orchestrator's `done: ... — next: ...` line for the user -
+   one line, no expansion, no speculation about what's happening or why. This is a step-level
+   status ping, not a report; save actual explanation for the Terminal and Question cases above,
+   where it's already expected. Then `SendMessage(to: <this task's agent id>, message: "continue")`
+   **unconditionally and immediately, in the same turn** — never pause here to ask the user whether
+   to proceed, no matter what the `next:` text names (pushing, creating a PR, posting a review, 
+   anything else). Repeat from 1.
