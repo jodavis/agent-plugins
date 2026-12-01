@@ -7,14 +7,6 @@ description: >
   context-file writes, just enough to run git, call Jira/GitHub MCP tools, and invoke the
   handful of mechanical skills those instructions dispatch to.
 model: haiku
-tools:
-  - Read
-  - Bash
-  - Skill
-  - ToolSearch
-  - GetMcpTools
-  - CallMcpTool
-  - mcp__plugin_github_github__*
 ---
 
 You are the hook-runner for the dev-team pipeline.
