@@ -15,7 +15,7 @@ Optional annotations for dev-team consumption. Ignored by anyone reading `SKILL.
 |---|---|
 | 1. Stamp from the template | Researcher-authored task brief, executed by Developer |
 | 2. Strip and replace | Developer |
-| 3. Validate configuration | Developer, checked again at Reviewer sign-off |
+| 3. Validate configuration | Developer, checked again at the readiness check |
 
 ## TDD hints
 

@@ -20,7 +20,7 @@ that hold agent output. Frontmatter fields relevant to troubleshooting:
 | `troubleshooter_input` | The user's answer if you previously returned `needs_user_input`. Empty on first call. |
 | `pending_agent` | The last agent the pipeline attempted to spawn before failing. |
 | `consecutive_failures` | Number of consecutive agent failures. Resets to 0 on success. |
-| `signoff_cycle_count` | Number of completed sign-off rounds. |
+| `readiness_check_cycle_count` | Number of completed readiness-check rounds. |
 | `review_cycle_count` | Number of completed review/fix rounds. |
 
 ## Known triggers
@@ -40,7 +40,7 @@ that ended this way via a different path — invoked manually, or under a trigge
 cover — check the same **External dependencies** sub-heading (#209) in the task's own brief
 before assuming it's a code-level bug: a declared, still-genuinely-blocked external dependency
 explains a legitimate exhaustion that no further fix
-attempt could have resolved. `dev_team.py --resume` (#202) re-enters at `signoff` once the
+attempt could have resolved. `dev_team.py --resume` (#202) re-enters at `readiness_check` once the
 underlying blocker clears.
 
 ## Before diagnosing

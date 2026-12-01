@@ -213,13 +213,13 @@ For each event the user wants to change, ask which action applies:
   repo), disable the relevant labeled entries this way — there is no block-level `enabled: false`
   under `instructions:`.
 
-Then ask specifically who should be assigned as PR/work-item reviewer once signoff approves the
-work: write the answer into `after-signoff-approved`'s `request-review` label (a GitHub username,
-for requesting review on the PR) and `assign-work-item` label (an email or account identifier, for
-assigning the tracked work item) — ask for both forms if the user's single answer doesn't
-unambiguously give both. (`after-signoff-approved` is this config schema's key for the pipeline's
-sign-off step — `SignoffStep`'s own `EVENT_NAME` is `signoff`, and its `"approved"` trigger is
-what a clean sign-off actually returns.)
+Then ask specifically who should be assigned as PR/work-item reviewer once the readiness check
+approves the work: write the answer into `after-signoff-approved`'s `request-review` label (a
+GitHub username, for requesting review on the PR) and `assign-work-item` label (an email or
+account identifier, for assigning the tracked work item) — ask for both forms if the user's
+single answer doesn't unambiguously give both. (`after-signoff-approved` is this config schema's
+key for the pipeline's readiness-check step — `ReadinessCheckStep`'s own `EVENT_NAME` is
+`signoff`, and its `"approved"` trigger is what a clean readiness check actually returns.)
 
 ### attribution
 

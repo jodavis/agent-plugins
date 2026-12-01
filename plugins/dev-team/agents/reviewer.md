@@ -82,5 +82,5 @@ line as the final output:
 Use the `Skill` tool to invoke your task-specific workflows:
 
 - `review` — first-pass review: create PR if needed, review all changes, post comments
-- `review-sign-off` — sign-off pass: check resolved comments, scan modified files for regressions
+- `review-readiness-check` — readiness-check pass: check resolved comments, scan modified files for regressions
 - `reviewer-pr-review` — respond to human reviewer comments on a PR

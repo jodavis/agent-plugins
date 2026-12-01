@@ -34,7 +34,7 @@ Use the `create-pr` skill, providing the `work-item-id`, working branch, `base_b
 context file), and task brief content.
 
 This task's branch is never registered into a `gh stack` at this point in the pipeline — that
-only happens later, in `add-to-pr-stack`, once sign-off approves (see that skill's own intro).
+only happens later, in `add-to-pr-stack`, once the readiness check approves (see that skill's own intro).
 `base_branch` (written by `ensure-working-branch`) is the single source of truth for this PR's
 base regardless of whether the task is part of a tracked epic at all: either the epic's feature
 branch, or the working branch of whichever declared dependency sorts latest in the epic's

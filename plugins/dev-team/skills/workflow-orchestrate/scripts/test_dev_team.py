@@ -3,9 +3,9 @@
 Covers:
 - exit_with_actions() — JSON array serialisation and exit-code 0
 - compute_context_path() — base path resolution with/without DEV_TEAM_STATE_DIR
-- Counter increment/reset logic — signoff_cycle_count, consecutive_failures,
+- Counter increment/reset logic — readiness_check_cycle_count, consecutive_failures,
   review_cycle_count
-- signoff_build_result field — save/load round-trip
+- readiness_check_build_result field — save/load round-trip
 """
 
 import json
@@ -85,7 +85,7 @@ class TestExitWithActions:
 
     def test_multiple_items_preserved_in_order(self):
         items = [
-            {"action": "spawn_agent", "skill": "reviewer-sign-off"},
+            {"action": "spawn_agent", "skill": "reviewer-readiness-check"},
             {"action": "spawn_agent", "skill": "researcher-validate"},
             {"action": "run_script", "command": "bash build.sh"},
         ]
@@ -259,50 +259,50 @@ class TestMergePendingDeliverables:
 
 
 # ---------------------------------------------------------------------------
-# signoff_cycle_count counter
+# readiness_check_cycle_count counter
 # ---------------------------------------------------------------------------
 
-class TestSignoffCycleCount:
+class TestReadinessCheckCycleCount:
     def make_sut(self, **kwargs):
         from dev_team import PipelineContext
         return PipelineContext(work_item_id="ADR-TEST", **kwargs)
 
     def test_starts_at_zero(self):
         ctx = self.make_sut()
-        assert ctx.signoff_cycle_count == 0
+        assert ctx.readiness_check_cycle_count == 0
 
-    def test_increments_on_signoff_changes_requested(self):
+    def test_increments_on_readiness_check_changes_requested(self):
         from dev_team import _apply_counter_updates
         ctx = self.make_sut()
-        _apply_counter_updates(ctx, "signoff", "changes_requested")
-        assert ctx.signoff_cycle_count == 1
+        _apply_counter_updates(ctx, "readiness_check", "changes_requested")
+        assert ctx.readiness_check_cycle_count == 1
 
     def test_accumulates_across_multiple_cycles(self):
         from dev_team import _apply_counter_updates
         ctx = self.make_sut()
-        _apply_counter_updates(ctx, "signoff", "changes_requested")
-        _apply_counter_updates(ctx, "signoff", "changes_requested")
-        assert ctx.signoff_cycle_count == 2
+        _apply_counter_updates(ctx, "readiness_check", "changes_requested")
+        _apply_counter_updates(ctx, "readiness_check", "changes_requested")
+        assert ctx.readiness_check_cycle_count == 2
 
-    def test_resets_to_zero_on_signoff_approved(self):
+    def test_resets_to_zero_on_readiness_check_approved(self):
         from dev_team import _apply_counter_updates
-        ctx = self.make_sut(signoff_cycle_count=3)
-        _apply_counter_updates(ctx, "signoff", "approved")
-        assert ctx.signoff_cycle_count == 0
+        ctx = self.make_sut(readiness_check_cycle_count=3)
+        _apply_counter_updates(ctx, "readiness_check", "approved")
+        assert ctx.readiness_check_cycle_count == 0
 
     def test_not_affected_by_reviewing_step(self):
         from dev_team import _apply_counter_updates
-        ctx = self.make_sut(signoff_cycle_count=1)
+        ctx = self.make_sut(readiness_check_cycle_count=1)
         _apply_counter_updates(ctx, "reviewing", "changes_requested")
-        assert ctx.signoff_cycle_count == 1
+        assert ctx.readiness_check_cycle_count == 1
 
     def test_roundtrip_through_save_load(self, tmp_path):
         from dev_team import PipelineContext
-        ctx = PipelineContext(work_item_id="ADR-123", signoff_cycle_count=2)
+        ctx = PipelineContext(work_item_id="ADR-123", readiness_check_cycle_count=2)
         path = tmp_path / "ctx.md"
         ctx.save(path)
         loaded = PipelineContext.load(path)
-        assert loaded.signoff_cycle_count == 2
+        assert loaded.readiness_check_cycle_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -318,8 +318,8 @@ class TestResumeFromTerminalState:
         from dev_team import WorkflowDefinition
         defaults = dict(
             transitions={
-                "signoff": {"changes_requested": "fixing_pr", "approved": "add_to_pr_stack"},
-                "fixing_pr": {"fix_done": "signoff", "max_retries": "failed"},
+                "readiness_check": {"changes_requested": "fixing_pr", "approved": "add_to_pr_stack"},
+                "fixing_pr": {"fix_done": "readiness_check", "max_retries": "failed"},
                 "add_to_pr_stack": {"linked": "done"},
             },
             terminal_states={"failed", "done"},
@@ -332,13 +332,13 @@ class TestResumeFromTerminalState:
         from dev_team import resume_from_terminal_state
         ctx = self._make_ctx(
             state="failed", fix_iteration=5, review_fix_iteration=3,
-            signoff_cycle_count=4, review_cycle_count=3, consecutive_failures=2,
+            readiness_check_cycle_count=4, review_cycle_count=3, consecutive_failures=2,
         )
-        resume_from_terminal_state(ctx, self._make_workflow(), "signoff")
-        assert ctx.state == "signoff"
+        resume_from_terminal_state(ctx, self._make_workflow(), "readiness_check")
+        assert ctx.state == "readiness_check"
         assert ctx.fix_iteration == 0
         assert ctx.review_fix_iteration == 0
-        assert ctx.signoff_cycle_count == 0
+        assert ctx.readiness_check_cycle_count == 0
         assert ctx.review_cycle_count == 0
         assert ctx.consecutive_failures == 0
 
@@ -350,15 +350,15 @@ class TestResumeFromTerminalState:
 
     def test_raises_when_current_state_is_not_terminal(self):
         from dev_team import resume_from_terminal_state, ResumeError
-        ctx = self._make_ctx(state="signoff")
+        ctx = self._make_ctx(state="readiness_check")
         with pytest.raises(ResumeError, match="not terminal"):
-            resume_from_terminal_state(ctx, self._make_workflow(), "signoff")
+            resume_from_terminal_state(ctx, self._make_workflow(), "readiness_check")
 
     def test_raises_when_current_state_is_done(self):
         from dev_team import resume_from_terminal_state, ResumeError
         ctx = self._make_ctx(state="done")
         with pytest.raises(ResumeError, match="'done'"):
-            resume_from_terminal_state(ctx, self._make_workflow(), "signoff")
+            resume_from_terminal_state(ctx, self._make_workflow(), "readiness_check")
 
     def test_raises_when_resume_target_is_not_a_known_state(self):
         from dev_team import resume_from_terminal_state, ResumeError
@@ -371,14 +371,14 @@ class TestDefaultResumeState:
     """Regression coverage for a review finding on #202: the real workflow has two distinct
     edges into terminal 'failed' — fixing -> failed (pre-PR, no pr_url yet) and
     fixing_pr -> failed (post-review, pr_url already set). A single hardcoded default of
-    'signoff' is wrong for the first case (SignoffStep would run against an empty pr_url); the
+    'readiness_check' is wrong for the first case (ReadinessCheckStep would run against an empty pr_url); the
     right default depends on which edge actually fired, which pr_url being set or not
     distinguishes exactly."""
 
-    def test_defaults_to_signoff_when_pr_already_exists(self):
+    def test_defaults_to_readiness_check_when_pr_already_exists(self):
         from dev_team import default_resume_state, PipelineContext
         ctx = PipelineContext(work_item_id="ADR-TEST", pr_url="https://github.com/org/repo/pull/1")
-        assert default_resume_state(ctx) == "signoff"
+        assert default_resume_state(ctx) == "readiness_check"
 
     def test_defaults_to_validating_when_no_pr_exists_yet(self):
         from dev_team import default_resume_state, PipelineContext
@@ -552,16 +552,16 @@ class TestReviewCycleCount:
         _apply_counter_updates(ctx, "reviewing", "approved")
         assert ctx.review_cycle_count == 1
 
-    def test_resets_to_zero_on_signoff_approved(self):
+    def test_resets_to_zero_on_readiness_check_approved(self):
         from dev_team import _apply_counter_updates
         ctx = self.make_sut(review_cycle_count=3)
-        _apply_counter_updates(ctx, "signoff", "approved")
+        _apply_counter_updates(ctx, "readiness_check", "approved")
         assert ctx.review_cycle_count == 0
 
-    def test_not_affected_by_signoff_changes_requested(self):
+    def test_not_affected_by_readiness_check_changes_requested(self):
         from dev_team import _apply_counter_updates
         ctx = self.make_sut(review_cycle_count=1)
-        _apply_counter_updates(ctx, "signoff", "changes_requested")
+        _apply_counter_updates(ctx, "readiness_check", "changes_requested")
         assert ctx.review_cycle_count == 1
 
     def test_roundtrip_through_save_load(self, tmp_path):
@@ -742,14 +742,14 @@ class TestPrintContextPath:
 class TestExitWithActionsParallel:
     def test_flat_array_with_spawn_and_run_script_items(self):
         items = [
-            {"action": "spawn_agent", "agent": "task-runner", "skill": "reviewer-sign-off",
+            {"action": "spawn_agent", "agent": "task-runner", "skill": "reviewer-readiness-check",
              "context_file": "/tmp/ctx.md", "read_sections": [],
-             "write_section": "Signoff Review", "result_format": "success | failed"},
+             "write_section": "Readiness Check Review", "result_format": "success | failed"},
             {"action": "spawn_agent", "agent": "task-runner", "skill": "researcher-validate",
              "context_file": "/tmp/ctx.md", "read_sections": ["Researcher Brief"],
-             "write_section": "Signoff Research", "result_format": "success | failed"},
+             "write_section": "Readiness Check Research", "result_format": "success | failed"},
             {"action": "run_script", "command": "bash validate-build.sh",
-             "log_file": "/tmp/signoff.log", "result_format": "success | failed"},
+             "log_file": "/tmp/readiness_check.log", "result_format": "success | failed"},
         ]
         result = _run_exit_with_actions(items)
         assert result.returncode == 0
@@ -759,14 +759,14 @@ class TestExitWithActionsParallel:
 
     def test_reviewer_item_in_flat_array(self):
         items = [
-            {"action": "spawn_agent", "skill": "reviewer-sign-off"},
+            {"action": "spawn_agent", "skill": "reviewer-readiness-check"},
             {"action": "spawn_agent", "skill": "researcher-validate"},
             {"action": "run_script", "command": "bash build.sh", "log_file": "/tmp/build.log",
              "result_format": "success | failed"},
         ]
         result = _run_exit_with_actions(items)
         parsed = json.loads(result.stdout.strip())
-        assert parsed[0]["skill"] == "reviewer-sign-off"
+        assert parsed[0]["skill"] == "reviewer-readiness-check"
 
     def test_run_script_item_has_correct_fields(self):
         run_item = {"action": "run_script", "command": "bash test.sh",
@@ -804,68 +804,68 @@ class TestExitWithActionsMessage:
 
 
 # ---------------------------------------------------------------------------
-# signoff_build_result field
+# readiness_check_build_result field
 # ---------------------------------------------------------------------------
 
-class TestSignoffBuildResult:
+class TestReadinessCheckBuildResult:
     def make_sut(self, **kwargs):
         from dev_team import PipelineContext
         return PipelineContext(work_item_id="ADR-TEST", **kwargs)
 
     def test_defaults_to_empty_string(self):
         ctx = self.make_sut()
-        assert ctx.signoff_build_result == ""
+        assert ctx.readiness_check_build_result == ""
 
     def test_roundtrip_through_save_load(self, tmp_path):
         from dev_team import PipelineContext
         # script-runner returns "passed — log: <path>", not bare "passed"
-        result = "passed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-signoff-20240101T120000.log"
-        ctx = PipelineContext(work_item_id="ADR-123", signoff_build_result=result)
+        result = "passed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-readiness_check-20240101T120000.log"
+        ctx = PipelineContext(work_item_id="ADR-123", readiness_check_build_result=result)
         path = tmp_path / "ctx.md"
         ctx.save(path)
         loaded = PipelineContext.load(path)
-        assert loaded.signoff_build_result == result
+        assert loaded.readiness_check_build_result == result
 
     def test_failed_result_roundtrip(self, tmp_path):
         from dev_team import PipelineContext
-        result = "failed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-signoff-20240101T120000.log"
-        ctx = PipelineContext(work_item_id="ADR-123", signoff_build_result=result)
+        result = "failed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-readiness_check-20240101T120000.log"
+        ctx = PipelineContext(work_item_id="ADR-123", readiness_check_build_result=result)
         path = tmp_path / "ctx.md"
         ctx.save(path)
         loaded = PipelineContext.load(path)
-        assert loaded.signoff_build_result == result
+        assert loaded.readiness_check_build_result == result
 
     def test_passed_with_log_path_is_recognized(self):
         """script-runner returns 'passed — log: <path>'; startswith check must succeed."""
-        result = "passed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-signoff-20240101T120000.log"
+        result = "passed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-readiness_check-20240101T120000.log"
         assert result.strip().startswith("passed")
 
     def test_failed_with_log_path_is_not_passed(self):
         """script-runner returns 'failed — log: <path>'; must not satisfy the passed check."""
-        result = "failed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-signoff-20240101T120000.log"
+        result = "failed — log: /home/user/.dev-team/ADR-123/logs/ADR-123-readiness_check-20240101T120000.log"
         assert not result.strip().startswith("passed")
 
     def test_empty_string_roundtrip(self, tmp_path):
         from dev_team import PipelineContext
-        ctx = PipelineContext(work_item_id="ADR-123", signoff_build_result="")
+        ctx = PipelineContext(work_item_id="ADR-123", readiness_check_build_result="")
         path = tmp_path / "ctx.md"
         ctx.save(path)
         loaded = PipelineContext.load(path)
-        assert loaded.signoff_build_result == ""
+        assert loaded.readiness_check_build_result == ""
 
-    def test_reset_alongside_signoff_sections(self):
-        """signoff_build_result can be reset to empty alongside signoff_review/research."""
+    def test_reset_alongside_readiness_check_sections(self):
+        """readiness_check_build_result can be reset to empty alongside readiness_check_review/research."""
         ctx = self.make_sut(
-            signoff_review="approved",
-            signoff_research="validated",
-            signoff_build_result="passed — log: /tmp/test.log",
+            readiness_check_review="approved",
+            readiness_check_research="validated",
+            readiness_check_build_result="passed — log: /tmp/test.log",
         )
-        ctx.signoff_review = ""
-        ctx.signoff_research = ""
-        ctx.signoff_build_result = ""
-        assert ctx.signoff_build_result == ""
-        assert ctx.signoff_review == ""
-        assert ctx.signoff_research == ""
+        ctx.readiness_check_review = ""
+        ctx.readiness_check_research = ""
+        ctx.readiness_check_build_result = ""
+        assert ctx.readiness_check_build_result == ""
+        assert ctx.readiness_check_review == ""
+        assert ctx.readiness_check_research == ""
 
 
 # ---------------------------------------------------------------------------
@@ -1121,7 +1121,7 @@ def _make_concrete_parallel(child_defs):
 
 class TestParallelStepsGetActions:
     def test_flat_list_equals_concatenation_of_children(self):
-        a1 = {"action": "spawn_agent", "skill": "reviewer-sign-off"}
+        a1 = {"action": "spawn_agent", "skill": "reviewer-readiness-check"}
         a2 = {"action": "spawn_agent", "skill": "researcher-validate"}
         a3 = {"action": "run_script", "command": "bash build.sh"}
         s1 = _StubStep([a1], "approved")
@@ -1134,13 +1134,13 @@ class TestParallelStepsGetActions:
         ps, _ = _make_concrete_parallel([([], "approved")])
         assert ps.get_actions() == []
 
-    def test_signoff_step_is_concrete_parallel(self):
-        """SignoffStep (concrete ParallelSteps subclass) is instantiable."""
-        from dev_team import SignoffStep, PipelineContext
+    def test_readiness_check_step_is_concrete_parallel(self):
+        """ReadinessCheckStep (concrete ParallelSteps subclass) is instantiable."""
+        from dev_team import ReadinessCheckStep, PipelineContext
         ctx = PipelineContext(work_item_id="ADR-TEST", pr_url="https://github.com/org/repo/pull/1")
-        # SignoffStep is a concrete ParallelSteps — instantiation should not raise
+        # ReadinessCheckStep is a concrete ParallelSteps — instantiation should not raise
         from pathlib import Path
-        step = SignoffStep(ctx, Path("/tmp/ctx.md"), Path("/tmp/logs"))
+        step = ReadinessCheckStep(ctx, Path("/tmp/ctx.md"), Path("/tmp/logs"))
         assert step is not None
 
 
@@ -1623,6 +1623,34 @@ class TestRefactorStep:
 
 
 # ---------------------------------------------------------------------------
+# ReviewStep
+# ---------------------------------------------------------------------------
+
+class TestReviewStep:
+    def _make_ctx(self, tmp_path, **kwargs):
+        from dev_team import PipelineContext
+        ctx = PipelineContext(work_item_id="ADR-TEST", **kwargs)
+        context_path = tmp_path / "ctx.md"
+        ctx.save(context_path)
+        return ctx, context_path
+
+    def test_get_actions_dispatches_fully_qualified_skill_name(self, tmp_path):
+        """Regression for #296/#302/#308/#331: a bare "review" skill name is ambiguous
+        with an unrelated skill of the same name and can resolve to the wrong one,
+        silently skipping write-scratch-deliverable and risking a duplicate PR post on
+        retry. Must be qualified with the plugin name."""
+        from dev_team import ReviewStep
+        ctx, context_path = self._make_ctx(tmp_path)
+        step = ReviewStep(ctx, context_path)
+
+        actions = step.get_actions()
+
+        assert len(actions) == 1
+        assert actions[0]["agent"] == "dev-team:reviewer"
+        assert actions[0]["skill"] == "dev-team:review"
+
+
+# ---------------------------------------------------------------------------
 # AddToPrStackStep
 # ---------------------------------------------------------------------------
 
@@ -1836,9 +1864,12 @@ class TestFindRepoRoot:
 # ---------------------------------------------------------------------------
 
 class TestEventNamePerStep:
-    """Every single-action Step declares a stable EVENT_NAME; spec-finding (and signoff's
-    own children) don't. `SignoffStep` itself carries EVENT_NAME = "signoff" directly —
-    there is no separate hand-off step to carry it instead."""
+    """Every single-action Step declares a stable EVENT_NAME; spec-finding (and
+    readiness_check's own children) don't. `ReadinessCheckStep` itself carries
+    EVENT_NAME = "readiness_check" directly — unchanged from its pre-rename value on purpose (the
+    display name `handles` was renamed to `readiness_check`, but the hook-config identifier
+    stays `readiness_check` so an existing project's `before-readiness_check`/`after-readiness_check-*` config keeps
+    firing) — there is no separate hand-off step to carry it instead."""
 
     @pytest.mark.parametrize("step_class_name,expected_event", [
         ("PlanStep", "plan"),
@@ -1849,7 +1880,7 @@ class TestEventNamePerStep:
         ("ReviewStep", "review"),
         ("FixStep", "fix"),
         ("FixPrStep", "fix"),
-        ("SignoffStep", "signoff"),
+        ("ReadinessCheckStep", "signoff"),
         ("AddToPrStackStep", "add-to-pr-stack"),
     ])
     def test_step_declares_expected_event_name(self, step_class_name, expected_event):
@@ -1862,12 +1893,12 @@ class TestEventNamePerStep:
         assert FindSpecStep.EVENT_NAME is None
 
     @pytest.mark.parametrize("step_class_name", [
-        "ReviewerSignOffStep", "BuildValidationStep",
+        "ReviewerReadinessCheckStep", "BuildValidationStep",
     ])
-    def test_signoff_child_step_has_no_event_name(self, step_class_name):
-        """SignoffStep's children still dispatch via workflow-worker/workflow-script exactly
-        as today, with no hooks of their own — hooks apply to signoff as a whole, resolved
-        around SignoffStep's own resolution, not to these children individually."""
+    def test_readiness_check_child_step_has_no_event_name(self, step_class_name):
+        """ReadinessCheckStep's children still dispatch via workflow-worker/workflow-script exactly
+        as today, with no hooks of their own — hooks apply to readiness_check as a whole, resolved
+        around ReadinessCheckStep's own resolution, not to these children individually."""
         import dev_team
         step_class = getattr(dev_team, step_class_name)
         assert step_class.EVENT_NAME is None
@@ -1949,10 +1980,10 @@ class TestHookPhaseGating:
         self._expect_exit_with_actions_captures(monkeypatch, captured)
         ctx, context_path = self._make_ctx(tmp_path)
 
-        action = {"action": "spawn_agent", "skill": "review-sign-off"}
+        action = {"action": "spawn_agent", "skill": "review-readiness-check"}
         step = _StubStep([action], "approved")
         # No EVENT_NAME attribute — getattr(...) falls back to None, mirroring
-        # FindSpecStep (and signoff's children).
+        # FindSpecStep (and readiness_check's children).
         pipeline = self._make_pipeline(ctx, context_path, step)
 
         with pytest.raises(SystemExit):
@@ -2201,17 +2232,17 @@ class TestHookPhaseGating:
 
 
 # ---------------------------------------------------------------------------
-# DevTeamPipeline.run() — signoff_deadlock removed entirely (#205/#201);
+# DevTeamPipeline.run() — readiness_check_deadlock removed entirely (#205/#201);
 # review_loop's own check still runs after the transition, skipped on terminal
 # ---------------------------------------------------------------------------
 
-class TestSignoffDeadlockRemoved:
-    """Regression coverage for #205/#201: a raw signoff_cycle_count-based "signoff_deadlock"
+class TestReadinessCheckDeadlockRemoved:
+    """Regression coverage for #205/#201: a raw readiness_check_cycle_count-based "readiness_check_deadlock"
     troubleshooter check (in any of its attempted forms — the original pre-transition check, and
     a later raise-threshold-and-reorder attempt) can preempt fixing_pr's own legitimate
-    max_retries budget, because every changes_requested from signoff routes unconditionally to
+    max_retries budget, because every changes_requested from readiness_check routes unconditionally to
     fixing_pr, which already has its own complete, correctly-ordered exhaustion path. Whenever
-    signoff resolves inline (a normal recovery re-entry — no agent spawn needed), the transition
+    readiness_check resolves inline (a normal recovery re-entry — no agent spawn needed), the transition
     into fixing_pr and any post-transition check happen within the same run() call, before
     fixing_pr's own step ever gets a turn through this loop — so no threshold placed on this
     counter is ever actually safe. The check was removed entirely rather than re-tuned again;
@@ -2244,7 +2275,7 @@ class TestSignoffDeadlockRemoved:
 
     def test_reaching_failed_via_max_retries_is_the_only_signal_reported(self, tmp_path, monkeypatch):
         """fixing_pr's own max_retries -> failed transition is the only outcome reported — no
-        separate signoff_deadlock troubleshooter spawn exists to duplicate or race it."""
+        separate readiness_check_deadlock troubleshooter spawn exists to duplicate or race it."""
         captured: list = []
         import dev_team
 
@@ -2253,7 +2284,7 @@ class TestSignoffDeadlockRemoved:
             raise SystemExit(0)
 
         monkeypatch.setattr(dev_team, "exit_with_actions", fake_exit)
-        ctx, context_path = self._make_ctx(tmp_path, signoff_cycle_count=99)
+        ctx, context_path = self._make_ctx(tmp_path, readiness_check_cycle_count=99)
         pipeline = self._make_pipeline(
             ctx, context_path,
             transitions={"fixing_pr": {"max_retries": "failed"}},
@@ -2271,10 +2302,10 @@ class TestSignoffDeadlockRemoved:
             "reason": "Pipeline ended in state 'failed' for ADR-TEST",
         }]
 
-    def test_signoff_resolving_inline_does_not_preempt_fixing_pr_dispatch(self, tmp_path, monkeypatch):
-        """The exact shape that made every signoff_cycle_count-based threshold wrong: signoff
+    def test_readiness_check_resolving_inline_does_not_preempt_fixing_pr_dispatch(self, tmp_path, monkeypatch):
+        """The exact shape that made every readiness_check_cycle_count-based threshold wrong: readiness_check
         resolves inline (no agent spawn needed) and transitions straight to fixing_pr, all within
-        this same run() call. A huge signoff_cycle_count (99 — far past any threshold ever tried)
+        this same run() call. A huge readiness_check_cycle_count (99 — far past any threshold ever tried)
         must not stop fixing_pr's own step from getting its turn and dispatching for real."""
         captured: list = []
         import dev_team
@@ -2284,18 +2315,18 @@ class TestSignoffDeadlockRemoved:
             raise SystemExit(0)
 
         monkeypatch.setattr(dev_team, "exit_with_actions", fake_exit)
-        ctx, context_path = self._make_ctx(tmp_path, signoff_cycle_count=99)
+        ctx, context_path = self._make_ctx(tmp_path, readiness_check_cycle_count=99)
         fixing_pr_action = {"action": "spawn_agent", "skill": "fix-pr"}
         pipeline = self._make_pipeline(
             ctx, context_path,
             transitions={
-                "signoff": {"changes_requested": "fixing_pr"},
-                "fixing_pr": {"fix_done": "signoff"},
+                "readiness_check": {"changes_requested": "fixing_pr"},
+                "fixing_pr": {"fix_done": "readiness_check"},
             },
             terminal_states={"done"},
-            starting_state="signoff",
+            starting_state="readiness_check",
             step_handlers={
-                "signoff": _StubStep([], "changes_requested"),
+                "readiness_check": _StubStep([], "changes_requested"),
                 "fixing_pr": _StubStep([fixing_pr_action], "fix_done"),
             },
         )
@@ -2308,28 +2339,28 @@ class TestSignoffDeadlockRemoved:
 
 
 # ---------------------------------------------------------------------------
-# Workflow asset transitions — reviewing must always route through signoff
+# Workflow asset transitions — reviewing must always route through readiness_check
 # ---------------------------------------------------------------------------
 
-class TestWorkflowAssetSignoffRouting:
+class TestWorkflowAssetReadinessCheckRouting:
     """Regression coverage for a real bug PR #99's human reviewer found: both shipped
-    workflow assets let `reviewing --> handoff : approved` bypass `signoff` entirely on a
+    workflow assets let `reviewing --> handoff : approved` bypass `readiness_check` entirely on a
     clean first-pass review, so a task that never needed a `fixing_pr` cycle skipped the
-    signoff parallel checks (and, before this fix, the hand-off hooks tied to them) outright.
-    `reviewing`'s only `approved` exit must be `signoff` — `signoff` is what may reach
+    readiness_check parallel checks (and, before this fix, the hand-off hooks tied to them) outright.
+    `reviewing`'s only `approved` exit must be `readiness_check` — `readiness_check` is what may reach
     `add_to_pr_stack`, never `reviewing` directly. `handoff` no longer exists as its own state
-    (the `signoff` pipeline event now hangs directly off `SignoffStep`'s own resolution), and
-    `add_to_pr_stack` (registering the signed-off PR into its epic's `gh stack`) is now the only
-    state that reaches `done` — `signoff` itself no longer does, so the invariant is now "only
-    `add_to_pr_stack` reaches `done`, and only `signoff` reaches `add_to_pr_stack`"."""
+    (the `readiness_check` pipeline event now hangs directly off `ReadinessCheckStep`'s own resolution), and
+    `add_to_pr_stack` (registering the approved PR into its epic's `gh stack`) is now the only
+    state that reaches `done` — `readiness_check` itself no longer does, so the invariant is now "only
+    `add_to_pr_stack` reaches `done`, and only `readiness_check` reaches `add_to_pr_stack`"."""
 
     ASSETS_DIR = SCRIPTS_DIR.parent / "assets"
 
     @pytest.mark.parametrize("asset_name", ["implement-task-plan.md"])
-    def test_reviewing_approved_routes_to_signoff_not_done(self, asset_name):
+    def test_reviewing_approved_routes_to_readiness_check_not_done(self, asset_name):
         from dev_team import parse_workflow
         workflow = parse_workflow(self.ASSETS_DIR / asset_name)
-        assert workflow.transitions["reviewing"]["approved"] == "signoff"
+        assert workflow.transitions["reviewing"]["approved"] == "readiness_check"
 
     @pytest.mark.parametrize("asset_name", ["implement-task-plan.md"])
     def test_only_add_to_pr_stack_reaches_done(self, asset_name):
@@ -2342,11 +2373,11 @@ class TestWorkflowAssetSignoffRouting:
         assert sources_reaching_done == ["add_to_pr_stack"]
 
     @pytest.mark.parametrize("asset_name", ["implement-task-plan.md"])
-    def test_only_signoff_reaches_add_to_pr_stack(self, asset_name):
+    def test_only_readiness_check_reaches_add_to_pr_stack(self, asset_name):
         from dev_team import parse_workflow
         workflow = parse_workflow(self.ASSETS_DIR / asset_name)
         sources_reaching_add_to_pr_stack = [
             src for src, triggers in workflow.transitions.items()
             if "add_to_pr_stack" in triggers.values()
         ]
-        assert sources_reaching_add_to_pr_stack == ["signoff"]
+        assert sources_reaching_add_to_pr_stack == ["readiness_check"]

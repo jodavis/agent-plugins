@@ -49,7 +49,7 @@ Address issues one at a time. For each issue:
 - **Test failure:** confirm whether the test itself is correct before touching production code. If the test is wrong, fix the test and explain why in the report. If the test is right, write a failing unit test that isolates the defect, then fix the code.
 - **Code review comment:** read the comment and understand the intent.
   - **Agree:** apply the change.
-  - **Disagree:** post your rationale as a reply to the PR review thread using `work-with-pr`. Do not apply the change. The Reviewer will evaluate your rationale during sign-off.
+  - **Disagree:** post your rationale as a reply to the PR review thread using `work-with-pr`. Do not apply the change. The Reviewer will evaluate your rationale during the readiness check.
   - In either case, always post a reply to the review thread explaining what was done or why nothing was done. Do not resolve the thread — that is the Reviewer's responsibility.
 
 **Fix:**

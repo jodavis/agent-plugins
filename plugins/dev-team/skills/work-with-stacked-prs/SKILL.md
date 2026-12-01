@@ -47,7 +47,7 @@ PR URLs directly through the API, and can create or extend a stack without ever 
 `add` first. `link` is therefore the only operation callers may run from a task's own per-task
 worktree: a task's working branch is a plain git branch, unrelated to `gh stack`, until it's PR'd
 and signed off (see `ensure-working-branch`'s own intro) — `add-to-pr-stack` calls `link` once,
-after sign-off, from whichever worktree the task's own pipeline is already running in. No caller
+after the readiness check, from whichever worktree the task's own pipeline is already running in. No caller
 needs to route a `link` call back through the feature's shared worktree.
 
 **Ad hoc/manual use** (a human, or any process outside the automated pipeline, wanting to read,
@@ -275,7 +275,7 @@ gh stack link <stack-number | branch-or-pr> <branch-or-pr> [<branch-or-pr>...] [
 - Omit `--open` to leave newly-created PRs as drafts; pass it to mark new and existing PRs ready
   for review. `--remote <name>` overrides the auto-detected remote.
 - No `--json` support — read the outcome from exit code and stderr text.
-- `add-to-pr-stack` calls this (via `gh_stack.py`'s `link()`) once per task, right after sign-off,
+- `add-to-pr-stack` calls this (via `gh_stack.py`'s `link()`) once per task, right after the readiness check,
   passing just the task's immediate dependency (or the feature branch, for the epic's first task)
   and the task's own already-open PR — never the whole stack — since `link` only needs enough
   context to place one new entry correctly, and running it from the task's own per-task worktree

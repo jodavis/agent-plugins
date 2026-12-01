@@ -7,7 +7,7 @@ that invokes this script via `Bash` for its two pieces of genuinely branching de
 - `anchor`: given this task's own work-item id and its epic's spec file, pick which of this
   task's own declared dependencies its working branch should be based on (plain git — this task
   is never registered into the epic's `gh stack` here; see `add-to-pr-stack`, which is the sole
-  place that happens, after sign-off).
+  place that happens, after the readiness check).
 - `verify`: the closes-#126 guardrail — confirm the branch actually checked out is genuinely
   this task's own working branch, and never the shared feature branch.
 

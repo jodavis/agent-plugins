@@ -39,7 +39,7 @@ class TestPipelineContextDefaults:
         assert ctx.pr_url == ""
         assert ctx.build_log == ""
         assert ctx.test_log == ""
-        assert ctx.signoff_cycle_count == 0
+        assert ctx.readiness_check_cycle_count == 0
         assert ctx.consecutive_failures == 0
         assert ctx.review_cycle_count == 0
         assert ctx.troubleshooter_input == ""
@@ -72,7 +72,7 @@ class TestPipelineContextSaveLoadRoundTrip:
             pr_url="https://github.com/example/pr/1",
             build_log="build.log",
             test_log="test.log",
-            signoff_cycle_count=3,
+            readiness_check_cycle_count=3,
             consecutive_failures=1,
             review_cycle_count=4,
             troubleshooter_input="some input",
@@ -96,7 +96,7 @@ class TestPipelineContextSaveLoadRoundTrip:
         assert loaded.pr_url == "https://github.com/example/pr/1"
         assert loaded.build_log == "build.log"
         assert loaded.test_log == "test.log"
-        assert loaded.signoff_cycle_count == 3
+        assert loaded.readiness_check_cycle_count == 3
         assert loaded.consecutive_failures == 1
         assert loaded.review_cycle_count == 4
         assert loaded.troubleshooter_input == "some input"
@@ -308,9 +308,9 @@ class TestPipelineContextBodySections:
             pytest.param("project_configuration", "work_tracking: jira", id="project_configuration"),
             pytest.param("review_notes", "Please rename this variable.", id="review_notes"),
             pytest.param("last_failure", "Build failed: missing dependency.", id="last_failure"),
-            pytest.param("signoff_review", "Looks good, approved.", id="signoff_review"),
-            pytest.param("signoff_research", "Checked prior signoff cycles for regressions.", id="signoff_research"),
-            pytest.param("signoff_build_result", "Build passed on signoff attempt 2.", id="signoff_build_result"),
+            pytest.param("readiness_check_review", "Looks good, approved.", id="readiness_check_review"),
+            pytest.param("readiness_check_research", "Checked prior readiness-check cycles for regressions.", id="readiness_check_research"),
+            pytest.param("readiness_check_build_result", "Build passed on readiness-check attempt 2.", id="readiness_check_build_result"),
             pytest.param("validate_result", "All exit criteria satisfied.", id="validate_result"),
             pytest.param("refactor_summary", "Renamed types to match naming convention.", id="refactor_summary"),
         ],
