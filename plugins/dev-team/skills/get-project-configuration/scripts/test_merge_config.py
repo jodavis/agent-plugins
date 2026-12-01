@@ -3,11 +3,13 @@
 Covers:
 - parse_yaml() — the hand-rolled minimal YAML subset parser
 - find_repo_root() — .git/.claude ancestor search
+- find_main_root() — resolving a linked worktree's main checkout root
 - load_tier() / candidate_config_paths() — tier file location
 - deep_merge() — purely structural, schema-agnostic merge
 - main() — end-to-end tiered merge, including error paths
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,7 @@ from merge_config import (
     build_merged_config,
     candidate_config_paths,
     deep_merge,
+    find_main_root,
     find_repo_root,
     load_tier,
     main,
@@ -382,6 +385,13 @@ class TestFindRepoRoot:
         (root / ".git").mkdir(parents=True)
         assert find_repo_root(root) == root
 
+    def test_finds_git_file(self, tmp_path):
+        # A linked worktree's .git is a file, not a directory.
+        root = tmp_path / "worktree"
+        root.mkdir(parents=True)
+        (root / ".git").write_text("gitdir: /somewhere/.git/worktrees/wt\n", encoding="utf-8")
+        assert find_repo_root(root) == root
+
     def test_finds_claude_dir(self, tmp_path):
         root = tmp_path / "repo"
         (root / ".claude").mkdir(parents=True)
@@ -396,11 +406,60 @@ class TestFindRepoRoot:
 
     def test_raises_when_nothing_found(self, tmp_path, monkeypatch):
         # tmp_path lives under the real user home, which itself has a .claude
-        # directory — stub is_dir() so the walk never finds a real ancestor.
+        # directory — stub is_dir()/exists() so the walk never finds a real ancestor.
         monkeypatch.setattr(Path, "is_dir", lambda self: False)
+        monkeypatch.setattr(Path, "exists", lambda self: False)
         isolated = tmp_path / "no-repo-here"
         with pytest.raises(RuntimeError):
             find_repo_root(isolated)
+
+
+# ---------------------------------------------------------------------------
+# find_main_root
+# ---------------------------------------------------------------------------
+
+def _linked_worktree(tmp_path: Path, name: str = "wt") -> tuple[Path, Path]:
+    """Create a main repo root and a linked worktree root whose `.git` file points
+    back at it, mirroring real `git worktree add` layout. Returns (main_root, worktree_root)."""
+    main_root = tmp_path / "main"
+    (main_root / ".git" / "worktrees" / name).mkdir(parents=True)
+    worktree_root = tmp_path / "worktree"
+    worktree_root.mkdir()
+    (worktree_root / ".git").write_text(
+        f"gitdir: {main_root / '.git' / 'worktrees' / name}\n", encoding="utf-8"
+    )
+    return main_root, worktree_root
+
+
+class TestFindMainRoot:
+    def test_returns_none_for_plain_git_directory(self, tmp_path):
+        root = tmp_path / "repo"
+        (root / ".git").mkdir(parents=True)
+        assert find_main_root(root) is None
+
+    def test_returns_none_when_no_git_entry(self, tmp_path):
+        root = tmp_path / "repo"
+        root.mkdir()
+        assert find_main_root(root) is None
+
+    def test_resolves_main_root_from_worktree_gitdir_file(self, tmp_path):
+        main_root, worktree_root = _linked_worktree(tmp_path)
+        assert find_main_root(worktree_root) == main_root
+
+    def test_resolves_relative_gitdir_path(self, tmp_path):
+        main_root = tmp_path / "main"
+        (main_root / ".git" / "worktrees" / "wt").mkdir(parents=True)
+        worktree_root = tmp_path / "worktree"
+        worktree_root.mkdir()
+        relative = os.path.relpath(main_root / ".git" / "worktrees" / "wt", worktree_root)
+        (worktree_root / ".git").write_text(f"gitdir: {relative}\n", encoding="utf-8")
+        assert find_main_root(worktree_root) == main_root
+
+    def test_returns_none_for_malformed_git_file(self, tmp_path):
+        root = tmp_path / "worktree"
+        root.mkdir()
+        (root / ".git").write_text("not a gitdir line\n", encoding="utf-8")
+        assert find_main_root(root) is None
 
 
 # ---------------------------------------------------------------------------
@@ -417,6 +476,18 @@ class TestCandidateConfigPaths:
         assert paths[1] == home / ".dev-team" / "config.yaml"
         assert paths[2] == root / ".dev-team" / "config.yaml"
         assert paths[3] == root / ".dev-team" / "config.local.yaml"
+
+    def test_six_tiers_when_repo_root_is_a_linked_worktree(self, tmp_path, monkeypatch):
+        home = _isolate_home(monkeypatch, tmp_path)
+        main_root, worktree_root = _linked_worktree(tmp_path)
+        paths = candidate_config_paths(worktree_root)
+        assert len(paths) == 6
+        assert paths[0].name == "default-config.yaml"
+        assert paths[1] == home / ".dev-team" / "config.yaml"
+        assert paths[2] == main_root / ".dev-team" / "config.yaml"
+        assert paths[3] == main_root / ".dev-team" / "config.local.yaml"
+        assert paths[4] == worktree_root / ".dev-team" / "config.yaml"
+        assert paths[5] == worktree_root / ".dev-team" / "config.local.yaml"
 
 
 class TestLoadTier:
