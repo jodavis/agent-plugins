@@ -148,7 +148,7 @@ Otherwise:
    `<feature-branch>` placeholder 4d wrote).
 
 This task's branch is **not** registered into the epic's `gh stack` here, and `added_to_stack`
-stays unset for the rest of implementation, review, and sign-off — see this skill's own intro.
+stays unset for the rest of implementation, review, and the readiness check — see this skill's own intro.
 `add-to-pr-stack` is the sole place that registration happens, once this task's PR is signed off.
 
 #### 4f — Fallback when no epic is known

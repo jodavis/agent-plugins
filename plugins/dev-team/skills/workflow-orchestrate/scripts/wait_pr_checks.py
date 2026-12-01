@@ -107,7 +107,7 @@ def main() -> None:
 
     checks = _get_checks_with_zero_check_retries(pr_url)
     if checks is None:
-        # No CI configured for this branch/PR at all — nothing to block signoff on.
+        # No CI configured for this branch/PR at all — nothing to block the readiness check on.
         print("passed - no CI checks are configured for this branch")
         print(json.dumps({"status": "passed", "note": "no checks configured"}))
         return

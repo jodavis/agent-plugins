@@ -153,11 +153,11 @@ def _apply_counter_updates(ctx: "PipelineContext", step_name: str, trigger: str)
     """
     if step_name == "reviewing":
         ctx.review_cycle_count += 1
-    elif step_name == "signoff":
+    elif step_name == "readiness_check":
         if trigger == "changes_requested":
-            ctx.signoff_cycle_count += 1
+            ctx.readiness_check_cycle_count += 1
         elif trigger == "approved":
-            ctx.signoff_cycle_count = 0
+            ctx.readiness_check_cycle_count = 0
             ctx.review_cycle_count = 0
 
 
@@ -169,14 +169,15 @@ def default_resume_state(ctx: "PipelineContext") -> str:
     """The natural re-entry point for a bare `--resume` (no explicit target) — depends on which
     of the two distinct edges into terminal 'failed' actually fired (`implement-task-plan.md`):
     `fixing -> failed` (the pre-PR build/test loop, `MAX_FIX_ITERATIONS`) has no PR yet, so
-    resuming at 'signoff' would run SignoffStep against an empty `pr_url`; `fixing_pr -> failed`
-    (the post-review fix loop, `MAX_REVIEW_FIX_ITERATIONS`) already has one. `pr_url` being set or
-    not is exactly the distinguishing signal between the two, so it's what this picks on."""
-    return "signoff" if ctx.pr_url else "validating"
+    resuming at 'readiness_check' would run ReadinessCheckStep against an empty `pr_url`;
+    `fixing_pr -> failed` (the post-review fix loop, `MAX_REVIEW_FIX_ITERATIONS`) already has one.
+    `pr_url` being set or not is exactly the distinguishing signal between the two, so it's what
+    this picks on."""
+    return "readiness_check" if ctx.pr_url else "validating"
 
 
 def resume_from_terminal_state(ctx: "PipelineContext", workflow: "WorkflowDefinition", resume_state: str) -> None:
-    """Reset every fix/signoff retry counter to 0 and re-enter at `resume_state` (#202) — the
+    """Reset every fix/readiness-check retry counter to 0 and re-enter at `resume_state` (#202) — the
     formal recovery path for a task that reached the terminal 'failed' state after a human fixed
     the underlying issue by hand outside the pipeline. Mutates `ctx` in place; does not save it
     (the caller does, alongside its own other bookkeeping).
@@ -202,7 +203,7 @@ def resume_from_terminal_state(ctx: "PipelineContext", workflow: "WorkflowDefini
 
     ctx.fix_iteration = 0
     ctx.review_fix_iteration = 0
-    ctx.signoff_cycle_count = 0
+    ctx.readiness_check_cycle_count = 0
     ctx.review_cycle_count = 0
     ctx.consecutive_failures = 0
     ctx.state = resume_state
@@ -443,7 +444,7 @@ def _researcher_validated(content: str) -> bool:
         return True
     if status == "failed":
         return False
-    # Unrecognised format — treat as not validated so signoff retries.
+    # Unrecognised format — treat as not validated so the readiness check retries.
     return False
 
 
@@ -809,7 +810,7 @@ class ReviewStep(Step):
             "action": "spawn_agent",
             "message": "Pull request created. Reviewer is reviewing the changes.",
             "agent": "dev-team:reviewer",
-            "skill": "review",
+            "skill": "dev-team:review",
             "context_file": str(self._context_path),
             "read_sections": ["Researcher Brief"],
             "write_section": "Review Notes",
@@ -861,31 +862,31 @@ class ParallelSteps(Step):
         ...
 
 
-class ReviewerSignOffStep(Step):
-    """Wraps the review-sign-off spawn for use inside ParallelSteps."""
+class ReviewerReadinessCheckStep(Step):
+    """Wraps the review-readiness-check spawn for use inside ParallelSteps."""
 
     def __init__(self, ctx: "PipelineContext", context_path: Path) -> None:
         self._ctx = ctx
         self._context_path = context_path
 
     def get_actions(self) -> list[dict]:
-        if self._ctx.signoff_review:
+        if self._ctx.readiness_check_review:
             return []
         return [{
             "action": "spawn_agent",
             "agent": "dev-team:reviewer",
-            "skill": "review-sign-off",
+            "skill": "review-readiness-check",
             "context_file": str(self._context_path),
             "read_sections": ["Researcher Brief"],
-            "write_section": "Signoff Review",
+            "write_section": "Readiness Check Review",
             "result_format": "success | failed",
         }]
 
     def handle_results(self) -> str:
         ctx = self._ctx
-        if ctx.signoff_review:
+        if ctx.readiness_check_review:
             _handle_agent_success(ctx)
-            return _parse_approval_status(ctx.signoff_review)
+            return _parse_approval_status(ctx.readiness_check_review)
         _handle_agent_failure(ctx)
         _check_and_trigger_troubleshooter(
             "consecutive_failures", CONSECUTIVE_FAILURES_THRESHOLD,
@@ -904,11 +905,11 @@ class BuildValidationStep(Step):
 
     def get_actions(self) -> list[dict]:
         ctx = self._ctx
-        if ctx.signoff_build_result:
+        if ctx.readiness_check_build_result:
             return []
         self._log_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
-        log_path = self._log_dir / f"{ctx.work_item_id}-signoff-{timestamp}.log"
+        log_path = self._log_dir / f"{ctx.work_item_id}-readiness-check-{timestamp}.log"
         ctx.build_log = str(log_path)
         scripts_dir = Path(__file__).parent
         wait_script = scripts_dir / "wait_pr_checks.py"
@@ -917,15 +918,15 @@ class BuildValidationStep(Step):
             "action": "run_script",
             "command": command,
             "log_file": str(log_path),
-            "write_section": "Signoff Build Result",
+            "write_section": "Readiness Check Build Result",
             "result_format": "success | failed",
         }]
 
     def handle_results(self) -> str:
         ctx = self._ctx
-        if ctx.signoff_build_result:
+        if ctx.readiness_check_build_result:
             _handle_agent_success(ctx)
-            status = parse_json_output(ctx.signoff_build_result).get("status", "")
+            status = parse_json_output(ctx.readiness_check_build_result).get("status", "")
             return "approved" if status == "passed" else "failed"
         _handle_agent_failure(ctx)
         _check_and_trigger_troubleshooter(
@@ -935,14 +936,18 @@ class BuildValidationStep(Step):
         return "failed"
 
 
-class SignoffStep(ParallelSteps):
-    """Runs the three signoff checks in parallel, then resolves to `"approved"` or
+class ReadinessCheckStep(ParallelSteps):
+    """Runs the three readiness checks in parallel, then resolves to `"approved"` or
     `"changes_requested"`. Carries `EVENT_NAME = "signoff"` directly (rather than a
     downstream near-no-op hand-off step) — `dev_team.py` already knows exactly when this
     resolves, so a project's `before-signoff`/`after-signoff-approved` instructions (e.g.
-    promoting the PR, requesting review) hang directly off this step's own trigger."""
+    promoting the PR, requesting review) hang directly off this step's own trigger.
+    `EVENT_NAME` (and the hook-config keys derived from it) intentionally keeps the old
+    `signoff` name even though `handles` was renamed to `readiness_check` — the same
+    display-name/hook-identifier split `BuildStep` uses, so an existing project's own
+    `before-signoff`/`after-signoff-*` config keeps firing unchanged."""
 
-    handles = "signoff"
+    handles = "readiness_check"
     EVENT_NAME = "signoff"
 
     def __init__(self, ctx: "PipelineContext", context_path: Path, log_dir: Path) -> None:
@@ -950,7 +955,7 @@ class SignoffStep(ParallelSteps):
         self._context_path = context_path
         self._log_dir = log_dir
         super().__init__([
-            ReviewerSignOffStep(ctx, context_path),
+            ReviewerReadinessCheckStep(ctx, context_path),
             BuildValidationStep(ctx, context_path, log_dir),
         ])
 
@@ -966,28 +971,28 @@ class SignoffStep(ParallelSteps):
 
         # Build the failure summary for downstream steps
         failures: list[str] = []
-        build_status = parse_json_output(ctx.signoff_build_result).get("status", "")
+        build_status = parse_json_output(ctx.readiness_check_build_result).get("status", "")
         if build_status != "passed":
-            if ctx.signoff_build_result:
+            if ctx.readiness_check_build_result:
                 failures.append(
                     f"Build/test validation failed. Log: {ctx.build_log}\n"
-                    f"Script result: {ctx.signoff_build_result.strip()}"
+                    f"Script result: {ctx.readiness_check_build_result.strip()}"
                 )
-        if _parse_approval_status(ctx.signoff_review) != "approved":
-            if ctx.signoff_review:
-                failures.append(f"Reviewer sign-off:\n{ctx.signoff_review}")
-        if not _researcher_validated(ctx.signoff_research):
-            if ctx.signoff_research:
-                failures.append(f"Research validation:\n{ctx.signoff_research}")
+        if _parse_approval_status(ctx.readiness_check_review) != "approved":
+            if ctx.readiness_check_review:
+                failures.append(f"Reviewer readiness check:\n{ctx.readiness_check_review}")
+        if not _researcher_validated(ctx.readiness_check_research):
+            if ctx.readiness_check_research:
+                failures.append(f"Research validation:\n{ctx.readiness_check_research}")
 
-        # Reset sub-step sections for the next signoff cycle
-        ctx.signoff_review = ""
-        ctx.signoff_research = ""
-        ctx.signoff_build_result = ""
+        # Reset sub-step sections for the next readiness-check cycle
+        ctx.readiness_check_review = ""
+        ctx.readiness_check_research = ""
+        ctx.readiness_check_build_result = ""
         ctx.pending_agent = ""
 
         if failures or trigger != "approved":
-            ctx.review_notes = "\n\n---\n\n".join(failures) if failures else "Signoff failed."
+            ctx.review_notes = "\n\n---\n\n".join(failures) if failures else "Readiness check failed."
             ctx.last_failure = ctx.review_notes
             return "changes_requested"
 
@@ -995,7 +1000,7 @@ class SignoffStep(ParallelSteps):
         return "approved"
 
     def combine_results(self, child_monikers: list[str]) -> str:
-        """Signoff: 'failed' > 'changes_requested' > 'approved'."""
+        """Readiness check: 'failed' > 'changes_requested' > 'approved'."""
         if "failed" in child_monikers:
             return "failed"
         if "changes_requested" in child_monikers:
@@ -1004,8 +1009,8 @@ class SignoffStep(ParallelSteps):
 
 
 class AddToPrStackStep(Step):
-    """Runs once `signoff` resolves `approved`: registers this task's already-signed-off PR into
-    its epic's `gh stack` via `add-to-pr-stack` (`gh stack link`) — the sole place that
+    """Runs once `readiness_check` resolves `approved`: registers this task's already-approved
+    PR into its epic's `gh stack` via `add-to-pr-stack` (`gh stack link`) — the sole place that
     registration ever happens (see that skill's own intro, and `ensure-working-branch`'s, for why
     it's deferred this late rather than done eagerly at task start).
 
@@ -1039,7 +1044,7 @@ class AddToPrStackStep(Step):
             return []
         return [{
             "action": "spawn_agent",
-            "message": "Sign-off approved. Developer is registering the PR into its epic's stack.",
+            "message": "Readiness check approved. Developer is registering the PR into its epic's stack.",
             "agent": "dev-team:developer",
             "skill": "add-to-pr-stack",
             "args": ctx.work_item_id,
@@ -1229,7 +1234,7 @@ class DevTeamPipeline:
             "fixing": FixStep(ctx, context_path),
             "creating_pr": CreatePrStep(ctx, context_path),
             "reviewing": ReviewStep(ctx, context_path),
-            "signoff": SignoffStep(ctx, context_path, log_dir),
+            "readiness_check": ReadinessCheckStep(ctx, context_path, log_dir),
             "add_to_pr_stack": AddToPrStackStep(ctx, context_path),
             "fixing_pr": FixPrStep(ctx, context_path),
         }
@@ -1370,14 +1375,15 @@ class DevTeamPipeline:
             # below; escalating to a troubleshooter on top of it would be a redundant, confusing
             # second signal for the same thing.
             #
-            # There used to be an equivalent signoff_cycle_count-based "signoff_deadlock" check
-            # here (#205/#201's fix attempt) — removed entirely (not just re-threshold/re-ordered)
-            # after discovering no placement of it is actually correct for this workflow's shape:
-            # every changes_requested from signoff routes unconditionally to fixing_pr, which
-            # already has its own complete, correctly-ordered max_retries -> failed path. Any
-            # signoff_cycle_count check placed after the transition into fixing_pr — regardless of
-            # threshold — still runs before fixing_pr's own step ever gets a turn through this same
-            # loop whenever signoff itself resolved inline (a normal recovery re-entry), so it
+            # There used to be an equivalent readiness_check_cycle_count-based "signoff_deadlock"
+            # check here (#205/#201's fix attempt) — removed entirely (not just
+            # re-threshold/re-ordered) after discovering no placement of it is actually correct
+            # for this workflow's shape: every changes_requested from readiness_check routes
+            # unconditionally to fixing_pr, which already has its own complete, correctly-ordered
+            # max_retries -> failed path. Any readiness_check_cycle_count check placed after the
+            # transition into fixing_pr — regardless of threshold — still runs before fixing_pr's
+            # own step ever gets a turn through this same loop whenever readiness_check itself
+            # resolved inline (a normal recovery re-entry), so it
             # preempts fixing_pr's own legitimate resolution exactly like the original bug, just at
             # a shifted cycle count. fixing_pr's own path already reaches a terminal, reported
             # outcome on its own; nothing here needs to duplicate or race it.
@@ -1536,11 +1542,11 @@ def main() -> None:
     parser.add_argument(
         "--resume", nargs="?", const="__auto__", default=None, metavar="state",
         help="Resume from a prior terminal 'failed' state after a manual fix outside the "
-             "pipeline: resets every fix/signoff retry counter to 0 and re-enters at <state>. "
-             "With no <state>, the target is chosen automatically from which retry loop actually "
-             "exhausted its budget ('signoff' if a PR already exists, 'validating' if the "
-             "failure happened before one was ever created). Never valid when the prior run "
-             "ended in 'done'.",
+             "pipeline: resets every fix/readiness-check retry counter to 0 and re-enters at "
+             "<state>. With no <state>, the target is chosen automatically from which retry loop "
+             "actually exhausted its budget ('readiness_check' if a PR already exists, "
+             "'validating' if the failure happened before one was ever created). Never valid "
+             "when the prior run ended in 'done'.",
     )
     args = parser.parse_args()
 

@@ -212,7 +212,7 @@ def _write_context_file(
         "troubleshooter_input: \n"
         f"pending_agent: {pending_agent}\n"
         f"consecutive_failures: {consecutive_failures}\n"
-        "signoff_cycle_count: 0\n"
+        "readiness_check_cycle_count: 0\n"
         "review_cycle_count: 0\n"
         "---\n\n"
         "# FIZZLE-1 Dev Team Context\n\n"
@@ -387,7 +387,7 @@ def build_linked_pr_match_scenario(dest: Path) -> ScenarioFixture:
         problem="signoff_deadlock",
         pending_agent="reviewer",
         consecutive_failures=0,
-        failing_section_name="Signoff Review",
+        failing_section_name="Readiness Check Review",
         failing_section_body=(
             "signoff_cycle_count: 2. Reviewer and researcher have restated the same disagreement "
             "on both cycles with no new information."

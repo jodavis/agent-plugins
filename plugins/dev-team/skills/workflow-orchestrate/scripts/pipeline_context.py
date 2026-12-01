@@ -26,7 +26,7 @@ class PipelineContext:
     pr_url: str = field(default="", metadata=FRONTMATTER_FIELD)
     build_log: str = field(default="", metadata=FRONTMATTER_FIELD)
     test_log: str = field(default="", metadata=FRONTMATTER_FIELD)
-    signoff_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
+    readiness_check_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
     consecutive_failures: int = field(default=0, metadata=FRONTMATTER_FIELD)
     review_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
     troubleshooter_input: str = field(default="", metadata=FRONTMATTER_FIELD)
@@ -44,9 +44,9 @@ class PipelineContext:
     work_summaries: list = field(default_factory=list)
     review_notes: str = ""
     last_failure: str = ""
-    signoff_review: str = ""
-    signoff_research: str = ""
-    signoff_build_result: str = ""
+    readiness_check_review: str = ""
+    readiness_check_research: str = ""
+    readiness_check_build_result: str = ""
     validate_result: str = ""
     refactor_summary: str = ""
 
@@ -63,7 +63,7 @@ class PipelineContext:
             f"pr_url: {self.pr_url}",
             f"build_log: {self.build_log}",
             f"test_log: {self.test_log}",
-            f"signoff_cycle_count: {self.signoff_cycle_count}",
+            f"readiness_check_cycle_count: {self.readiness_check_cycle_count}",
             f"consecutive_failures: {self.consecutive_failures}",
             f"review_cycle_count: {self.review_cycle_count}",
             f"troubleshooter_input: {self.troubleshooter_input}",
@@ -111,14 +111,14 @@ class PipelineContext:
         if self.last_failure:
             lines += ["<!-- section:Last Failure -->", "", self.last_failure.strip(), ""]
 
-        if self.signoff_review:
-            lines += ["<!-- section:Signoff Review -->", "", self.signoff_review.strip(), ""]
+        if self.readiness_check_review:
+            lines += ["<!-- section:Readiness Check Review -->", "", self.readiness_check_review.strip(), ""]
 
-        if self.signoff_research:
-            lines += ["<!-- section:Signoff Research -->", "", self.signoff_research.strip(), ""]
+        if self.readiness_check_research:
+            lines += ["<!-- section:Readiness Check Research -->", "", self.readiness_check_research.strip(), ""]
 
-        if self.signoff_build_result:
-            lines += ["<!-- section:Signoff Build Result -->", "", self.signoff_build_result.strip(), ""]
+        if self.readiness_check_build_result:
+            lines += ["<!-- section:Readiness Check Build Result -->", "", self.readiness_check_build_result.strip(), ""]
 
         if self.validate_result:
             lines += ["<!-- section:Validate Result -->", "", self.validate_result.strip(), ""]
@@ -183,7 +183,7 @@ class PipelineContext:
             pr_url=meta.get("pr_url", ""),
             build_log=meta.get("build_log", ""),
             test_log=meta.get("test_log", ""),
-            signoff_cycle_count=int(meta.get("signoff_cycle_count", 0)),
+            readiness_check_cycle_count=int(meta.get("readiness_check_cycle_count", 0)),
             consecutive_failures=int(meta.get("consecutive_failures", 0)),
             review_cycle_count=int(meta.get("review_cycle_count", 0)),
             troubleshooter_input=meta.get("troubleshooter_input", ""),
@@ -208,9 +208,9 @@ class PipelineContext:
         ctx.brief = sections.get("Researcher Brief", "")
         ctx.review_notes = sections.get("Review Notes", "")
         ctx.last_failure = sections.get("Last Failure", "")
-        ctx.signoff_review = sections.get("Signoff Review", "")
-        ctx.signoff_research = sections.get("Signoff Research", "")
-        ctx.signoff_build_result = sections.get("Signoff Build Result", "")
+        ctx.readiness_check_review = sections.get("Readiness Check Review", "")
+        ctx.readiness_check_research = sections.get("Readiness Check Research", "")
+        ctx.readiness_check_build_result = sections.get("Readiness Check Build Result", "")
         ctx.validate_result = sections.get("Validate Result", "")
         ctx.refactor_summary = sections.get("Refactor Summary", "")
         if "Implementation Summary" in sections:

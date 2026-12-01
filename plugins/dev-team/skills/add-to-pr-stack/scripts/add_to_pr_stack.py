@@ -3,7 +3,7 @@
 
 Usage: add_to_pr_stack.py <work-item-id | context-file-path>
 
-The sole place a task's branch is ever registered into a `gh stack` — deferred until sign-off,
+The sole place a task's branch is ever registered into a `gh stack` — deferred until the readiness check,
 using `link` specifically because `link` "does not rely on gh-stack local tracking state" (per
 `gh stack link --help`), so it's safe to call from a task's own per-task worktree with no
 shared-worktree routing (see `work-with-stacked-prs/SKILL.md`'s cross-worktree caveat and this

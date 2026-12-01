@@ -24,7 +24,7 @@ Given a PR URL of the form `https://github.com/<owner>/<repo>/pull/<number>`:
 mcp__plugin_github_github__pull_request_read(method="get_diff", owner=<owner>, repo=<repo>, pullNumber=<number>)
 ```
 
-**Fetch review threads (for sign-off):**
+**Fetch review threads (for the readiness check):**
 ```
 mcp__plugin_github_github__pull_request_read(method="get_review_comments", owner=<owner>, repo=<repo>, pullNumber=<number>)
 ```

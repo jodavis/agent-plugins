@@ -10,7 +10,7 @@ review_fix_iteration: 0
 pr_url:
 build_log:
 test_log:
-signoff_cycle_count: 0
+readiness_check_cycle_count: 0
 consecutive_failures: 0
 review_cycle_count: 0
 troubleshooter_input:

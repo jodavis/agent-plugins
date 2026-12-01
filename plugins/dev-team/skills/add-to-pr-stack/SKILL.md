@@ -16,7 +16,7 @@ that entirely by using `gh stack link`, the one operation that doesn't need it â
 `work-with-stacked-prs/SKILL.md`'s cross-worktree caveat.
 
 **Known concurrency risk, accepted rather than engineered around:** two sibling tasks in the same
-epic reaching sign-off around the same time may call `link` against the same GitHub stack object
+epic reaching its readiness check around the same time may call `link` against the same GitHub stack object
 concurrently. `link`'s own contract ("existing PRs are never removed") makes this safe from data
 loss, but the exact resulting stack order under a genuine race hasn't been verified empirically.
 The script below does not retry a `link` failure â€” if it fails, report the failure in detail

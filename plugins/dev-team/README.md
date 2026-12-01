@@ -19,7 +19,7 @@ examining the existing repo structure or asking the user.
 
 | Skill | Called by | What it does | Default behavior (unconfigured) |
 |---|---|---|---|
-| `developer-standards` | review, review-sign-off, refactor-task, fix-pr, fix-draft, and others | Loads code guidelines and quality gates | Reads CONTRIBUTING.md, CLAUDE.md, and all `.editorconfig` rules |
+| `developer-standards` | review, review-readiness-check, refactor-task, fix-pr, fix-draft, and others | Loads code guidelines and quality gates | Reads CONTRIBUTING.md, CLAUDE.md, and all `.editorconfig` rules |
 | `find-repo-documentation` | plan-task, review, dev-spec-first-draft, proposal-first-draft, detailed-design-first-draft, and the researcher review skills | Discovers and reads architecture docs relevant to the task | Searches `docs/`, `doc/`, and root-level Markdown files |
 | `write-repo-documentation` | dev-spec-first-draft, detailed-design-first-draft | Establishes doc naming, file location, and required sections | Follows existing doc conventions in the repo |
 | `identify-project-work-items` | plan-task, gather-brief-sources, dev-spec-task-work-items, use-context-file, and others | Resolves work-item-id and work-item-type from user input | Asks the user what work item to work on |

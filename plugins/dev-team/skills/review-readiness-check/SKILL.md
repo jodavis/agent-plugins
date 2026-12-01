@@ -1,5 +1,5 @@
 ---
-name: review-sign-off
+name: review-readiness-check
 user-invocable: false
 description: Only use when instructed.
 ---
@@ -56,7 +56,7 @@ Review each unresolved thread and determine the outcome. Do not create a pending
 
 Use the `review-guidelines` skill to evaluate only the files modified since the last review push. Do not re-review unmodified code.
 
-### 8 — Post the sign-off review
+### 8 — Post the readiness-check review
 
 Use the `work-with-pr` skill to:
 
@@ -72,7 +72,7 @@ the account posting the review share the same identity, and GitHub's own semanti
 self-authored `APPROVE`/`REQUEST_CHANGES` review don't apply cleanly here. Do not substitute a
 different review event, and do not stop to ask whether you should post it.
 
-**Sign-off decision:** use `"approved"` if all threads are resolved and no new Priority 1–4 issues were found; `"changes_requested"` otherwise.
+**Readiness-check decision:** use `"approved"` if all threads are resolved and no new Priority 1–4 issues were found; `"changes_requested"` otherwise.
 
 ### 9 — Output
 
