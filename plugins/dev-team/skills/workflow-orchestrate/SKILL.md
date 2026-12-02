@@ -65,6 +65,11 @@ The orchestrator always does exactly one unit of work per turn, then ends its tu
 resumed (see `references/orchestration-loop.md`'s "Ending a turn") — there is no mode where it
 runs the whole pipeline to completion on its own.
 
+Use the `use-context-file` skill to record the returned `worktree_path`/`worktree_branch` onto
+the context file, overwriting any values a prior (now-stopped) run of this skill for the same
+work item left behind — this is what step 3's own cleanup needs to find and reclaim this
+worktree once the pipeline finishes, and what makes that possible even across a session restart.
+
 ### 3 — Drive it
 
 You now have this orchestrator's agent ID from the spawn above. Loop:
@@ -75,7 +80,21 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    - Any other unexpected shape (a full-detail report that isn't a question) → **terminal**
      (treat as a failure).
    - Otherwise (`done: ... — next: ...`) → **routine**.
-2. **Terminal:** report it — directly to the user if you're driving this task end-to-end right
+2. **Terminal:** if the response was `done: pipeline succeeded — no further turns` (a genuine
+   success, not the "unexpected shape, treat as a failure" case above), reclaim this task's own
+   worktree the same way `concurrent-orchestrate`'s step 2e does for its own per-task spawns:
+   - Confirm it's actually safe to remove: `git -C <worktree_path> status --porcelain=v1` must be
+     empty, and `git -C <worktree_path> rev-list --left-right --count
+     <worktree_branch>...origin/<worktree_branch>` must print `0	0` (fully pushed, nothing to
+     lose).
+   - If both checks pass: `git worktree remove <worktree_path> --force`.
+   - If either check fails: `git worktree unlock <worktree_path>` instead, and report the
+     inconsistency in detail alongside the task's own success report — do not remove anything,
+     and do not retry or work around a denial of either command.
+   A failed/unexpected-shape terminal response never reaches this cleanup — the worktree may
+   contain partially completed work and should be kept for diagnosis.
+
+   Either way, report it — directly to the user if you're driving this task end-to-end right
    now (e.g. `implement.md`'s single-task path), or by whatever means your own instructions
    already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
    reporting). Stop following this procedure for this task.
