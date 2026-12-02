@@ -36,9 +36,10 @@ Every turn ends with exactly one of these three response shapes. Never start a n
 yourself after producing one — wait to be resumed.
 
 - **Routine progress** — step 1a dispatched a batch (or there was nothing to dispatch yet, on
-  your first turn), and step 1b's step-machine call revealed more work ahead. Exactly one line:
-  `done: <what 1a just dispatched, or "checking prerequisites" if 1a had nothing to dispatch yet>
-  — next: <what step 1c's batch is, and why>`
+  your first turn — though step 0c still did, see below), and step 1b's step-machine call
+  revealed more work ahead. Exactly one line:
+  `done: <what 1a just dispatched, or what 0c just created on your first turn, or "checking
+  prerequisites" if neither applies> — next: <what step 1c's batch is, and why>`
   This `next:` is a fact you already established by actually running the step machine this turn
   (step 1b). A resumption message that is literally
   `continue` means: dispatch exactly that batch, as next turn's own step 1a.
@@ -60,8 +61,8 @@ yourself after producing one — wait to be resumed.
 ### 0 — Preflight checks
 
 Run this once only, on the very first turn of this session — the turn where step 1a has nothing
-yet to dispatch (see step 1a below) and step 1b is about to run for the very first time. Never
-repeat it on a later turn.
+yet to dispatch (see step 1a below), step 1b is about to run for the very first time, and 0c is
+about to make this turn's one real repository change. Never repeat it on a later turn.
 
 #### 0a — Verify this session is running from an isolated worktree, not the main checkout
 
@@ -96,6 +97,48 @@ command -v python3
 If this reports nothing (a non-zero exit), stop immediately and report to the user that
 `python3` is required but was not found on this system, rather than proceeding and failing on
 the first script invocation with a less obvious "command not found" error.
+
+#### 0c — Create the working branch and anchor this worktree against auto-cleanup
+
+Without this step, your very first turn would end having made zero changes to this worktree's
+tracked files — step 1a has nothing to dispatch yet (nothing was previewed by a "previous" turn),
+and step 1b's `dev_team.py` call only reads the repo and writes to the context file, which lives
+outside this worktree entirely. An isolated `Agent` worktree that looks unchanged when its turn
+ends gets auto-cleaned as if the agent were finished — fatal here, since you are not finished,
+only paused awaiting resumption (see #335).
+
+First, create the branch. Spawn the planner directly — not through `workflow-worker`, since this
+isn't one of `dev_team.py`'s own step-machine actions and `ensure-working-branch` reports
+success/failure exactly the way a direct spawn expects, with no `--write-section` to mediate:
+
+```
+Agent(
+  subagent_type="dev-team:planner",
+  prompt="Invoke the `ensure-working-branch` skill with the work-item-id <work-item-id>."
+)
+```
+
+If the result is anything other than `successful`, run the troubleshooter agent (see "Running
+the troubleshooter agent" below) with `problem: <the exact failure text ensure-working-branch
+reported>`. Its `"continue"` outcome means retry this same 0c spawn.
+
+**The branch checkout alone does not prevent the auto-cleanup — confirmed empirically (#335):
+only a real commit does, and only an uncommitted one risks tripping `ensure-working-branch`'s own
+"worktree must be clean" staleness check on a later retry.** An empty commit satisfies both
+constraints at once — it advances `HEAD` (which is what the cleanup check actually keys off, not
+working-tree dirtiness alone) while leaving the tree itself identical, so it can never be mistaken
+for real uncommitted work by any later check. Make one, but only if this branch doesn't already
+have one (across a session restart, `ensure-working-branch`'s own idempotency means you may reach
+this point again on an already-anchored branch):
+
+```bash
+git log --format=%s | grep -qF "<work-item-id>: anchor working branch" || \
+  git commit --allow-empty -m "<work-item-id>: anchor working branch so an idle isolated worktree isn't auto-cleaned before real work begins (#335)"
+```
+
+Once this succeeds, continue to step 1 — and note it in this turn's eventual `done:` line (see
+"Ending a turn" above): this is "what 0c just created" on your very first turn, since step 1a
+had nothing of its own to dispatch yet.
 
 ### 1 — One unit of work
 

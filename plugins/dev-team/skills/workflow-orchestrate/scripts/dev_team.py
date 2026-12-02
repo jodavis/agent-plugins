@@ -876,6 +876,7 @@ class ReviewerReadinessCheckStep(Step):
             "action": "spawn_agent",
             "agent": "dev-team:reviewer",
             "skill": "review-readiness-check",
+            "args": self._ctx.work_item_id,
             "context_file": str(self._context_path),
             "read_sections": ["Researcher Brief"],
             "write_section": "Readiness Check Review",
