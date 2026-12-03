@@ -810,7 +810,7 @@ class ReviewStep(Step):
             "action": "spawn_agent",
             "message": "Pull request created. Reviewer is reviewing the changes.",
             "agent": "dev-team:reviewer",
-            "skill": "dev-team:review",
+            "skill": "dev-team:reviewing-a-pr",
             "context_file": str(self._context_path),
             "read_sections": ["Researcher Brief"],
             "write_section": "Review Notes",

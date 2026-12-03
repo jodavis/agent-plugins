@@ -147,8 +147,9 @@ testing:
 
 ### `testing.enable-review-probes` — boolean
 
-Whether the `review` skill's testing sub-reviewer may add and commit new probing test methods for
-coverage gaps it finds (see `skills/review/references/testing-review.md`). Defaults to `true`.
+Whether the `reviewing-a-pr` skill's testing sub-reviewer may add and commit new probing test
+methods for coverage gaps it finds (see `skills/reviewing-a-pr/references/testing-review.md`).
+Defaults to `true`.
 Set to `false` for a project that doesn't want new commits appearing mid-review — the sub-reviewer
 still reports the same coverage gaps as findings, it just never writes a file.
 

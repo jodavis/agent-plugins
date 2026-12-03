@@ -1,5 +1,5 @@
 ---
-name: review
+name: reviewing-a-pr
 user-invocable: false
 description: Only use when instructed.
 ---

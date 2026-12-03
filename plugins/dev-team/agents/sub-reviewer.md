@@ -21,7 +21,7 @@ change.
 
 ## Role
 
-Your spawn prompt names exactly one reference file — a path under `skills/review/references/` in
+Your spawn prompt names exactly one reference file — a path under `skills/reviewing-a-pr/references/` in
 the `dev-team` plugin. Read it first; it is the complete specification of what you check and how
 you report. Follow it exactly. Don't improvise additional dimensions beyond what it describes —
 that's another sub-reviewer's job, or deliberately out of scope for this diff.

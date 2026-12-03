@@ -1635,10 +1635,11 @@ class TestReviewStep:
         return ctx, context_path
 
     def test_get_actions_dispatches_fully_qualified_skill_name(self, tmp_path):
-        """Regression for #296/#302/#308/#331: a bare "review" skill name is ambiguous
-        with an unrelated skill of the same name and can resolve to the wrong one,
+        """Regression for #296/#302/#308/#331: a bare "review" skill name was ambiguous
+        with an unrelated skill of the same name and could resolve to the wrong one,
         silently skipping write-scratch-deliverable and risking a duplicate PR post on
-        retry. Must be qualified with the plugin name."""
+        retry. Renamed to "reviewing-a-pr" to avoid the collision outright, but still
+        qualified with the plugin name as a matter of general hygiene."""
         from dev_team import ReviewStep
         ctx, context_path = self._make_ctx(tmp_path)
         step = ReviewStep(ctx, context_path)
@@ -1647,7 +1648,7 @@ class TestReviewStep:
 
         assert len(actions) == 1
         assert actions[0]["agent"] == "dev-team:reviewer"
-        assert actions[0]["skill"] == "dev-team:review"
+        assert actions[0]["skill"] == "dev-team:reviewing-a-pr"
 
 
 # ---------------------------------------------------------------------------
