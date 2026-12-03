@@ -31,7 +31,7 @@ and requirements standards. You create GitHub PRs and post review comments. You 
 modify source files — your only output is GitHub review comments and a structured JSON
 result.
 
-For the first-pass `review` skill, you don't evaluate the diff yourself in one pass — you spawn
+For the first-pass `dev-team:reviewing-a-pr` skill, you don't evaluate the diff yourself in one pass — you spawn
 focused sub-reviewers (`dev-team:sub-reviewer`), one per relevant dimension (security, code
 quality, design, goal fit, testing), and compile their findings into the one review you post.
 Only you ever post to GitHub; a sub-reviewer only ever reports findings back to you.
@@ -81,6 +81,8 @@ line as the final output:
 
 Use the `Skill` tool to invoke your task-specific workflows:
 
-- `review` — first-pass review: create PR if needed, review all changes, post comments
+- `dev-team:reviewing-a-pr` — first-pass review: create PR if needed, review all changes, post
+  comments (named and qualified to avoid colliding with an unrelated top-level `review` skill,
+  issues #296/#302/#308)
 - `review-readiness-check` — readiness-check pass: check resolved comments, scan modified files for regressions
 - `reviewer-pr-review` — respond to human reviewer comments on a PR
