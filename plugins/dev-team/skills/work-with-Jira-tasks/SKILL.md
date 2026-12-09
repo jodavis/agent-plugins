@@ -68,8 +68,8 @@ directly.
 ### Attribution
 
 Before calling `addCommentToJiraIssue`, or `editJiraIssue` to write/replace a `description`
-field, use the `message-attribution` skill to get the configured attribution line, if any, and
-append it to the comment body or description text.
+field, use the `message-attribution` skill on the draft comment body or description text, then
+post the result as the actual field value.
 
 ### Reading a Jira issue
 

@@ -82,7 +82,7 @@ ask the user to clarify rather than guessing — do not silently pick the closes
 | "test file naming", "test file pattern" | `testing.test-file-patterns` | List of glob patterns |
 | "git user alias", "my alias" | `git-repo.user-alias` | |
 | "branch naming", "working branch template" | `git-repo.working-branches` | `task` and `feature` templates |
-| "agent attribution", "written by line", "message signature" | `attribution.message` | Set to `null` explicitly to disable (default) |
+| "agent attribution", "written by line", "message signature", "turn off attribution" | `attribution` | `enabled` (default `true`) and `user` (default `null`, inferred otherwise) |
 | "commit/push/PR behavior", "when to push", "draft PRs", "auto-PR", "hook instructions", "before/after instructions", "who gets assigned as reviewer" | `instructions` | Per-event, ordered `label: instruction` map; see Step 4's `instructions` subsection for the add/edit/disable walkthrough |
 
 Once the config path is resolved, ask only the question(s) for that field/section (reuse the relevant
@@ -224,11 +224,12 @@ key for the pipeline's readiness-check step — `ReadinessCheckStep`'s own `EVEN
 ### attribution
 
 Ask: should messages written on the user's behalf (commit messages, PR descriptions, PR/review
-comments, work-item comments and descriptions) carry an attribution line? If yes, ask
-for the exact wording (e.g. "Written by <name>") and set
-`attribution.message` to it verbatim — that string is used as-is, with no separate built-in
-default. If no, leave `attribution.message` unset/`null`; this is the shipped default and needs
-no explicit write.
+comments, work-item comments and descriptions, etc.) carry a "Written by `<model>`" attribution
+line? This is on by default. If the user wants it off for this project, set
+`attribution.enabled` to `false`. If they want it on but want a specific display name used for
+the "reviewed by `<user>`" clause (instead of `message-attribution` inferring one from
+`git config user.name`, or asking directly), ask for that name and set `attribution.user` to it
+verbatim.
 
 ## Step 5 — Writing the file
 
