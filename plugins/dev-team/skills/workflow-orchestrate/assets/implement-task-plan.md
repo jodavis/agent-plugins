@@ -12,9 +12,8 @@ stateDiagram-v2
     reviewing --> readiness_check : approved
     reviewing --> fixing_pr : changes_requested
     fixing_pr --> readiness_check : fix_done
-    readiness_check --> add_to_pr_stack : approved
+    readiness_check --> done : approved
     readiness_check --> fixing_pr : changes_requested
-    add_to_pr_stack --> done : linked
     fixing --> validating : fix_done
     fixing --> failed : max_retries
     fixing_pr --> failed : max_retries
@@ -46,9 +45,8 @@ assigning the work item, requesting a review, etc.) around `ReadinessCheckStep`'
 and dispatches them as their own pipeline steps, so a project can configure or disable each piece
 independently without needing a separate hand-off state or agent turn.
 
-`add_to_pr_stack` runs `add-to-pr-stack` (`gh stack link`) once the readiness check approves —
-the sole place a task's branch is ever registered into its epic's `gh stack`;
-`ensure-working-branch` never does this itself (see that skill's own intro). This is why
-`concurrent-orchestrate`'s "reached hand-off" check — the pipeline reaching `done` — is the
-correct signal for auto-starting `monitor-stack`: by the time a task's pipeline reaches `done`,
-its PR is not just open but actually linked into the stack `monitor-stack` will poll.
+A task's branch is never automatically registered into its epic's `gh stack` — `readiness_check`
+routes straight to `done` once approved. Registering a signed-off task's branch into the stack
+(`gh stack link`, via `work-with-stacked-prs`'s `link` operation) is a manual step now, not a
+pipeline one; the stack-based review/monitoring tooling (`work-with-stacked-prs`,
+`checkout-stack-pr-for-review`, `watch-stack`) is likewise meant for a human to drive by hand.

@@ -6,8 +6,8 @@ that invokes this script via `Bash` for its two pieces of genuinely branching de
 
 - `anchor`: given this task's own work-item id and its epic's spec file, pick which of this
   task's own declared dependencies its working branch should be based on (plain git — this task
-  is never registered into the epic's `gh stack` here; see `add-to-pr-stack`, which is the sole
-  place that happens, after the readiness check).
+  is never registered into the epic's `gh stack` here; that registration, if wanted, is a manual
+  `gh stack link` step a human runs after the readiness check — see `work-with-stacked-prs`).
 - `verify`: the closes-#126 guardrail — confirm the branch actually checked out is genuinely
   this task's own working branch, and never the shared feature branch.
 
@@ -34,15 +34,15 @@ def compute_stack_anchor(
     dependency_ids: list[str],
     order: list[str],
 ) -> str | None:
-    """Pick which of this task's own declared dependencies its working branch (and, later, its
-    `add-to-pr-stack` `link` call) should be based on: whichever dependency sorts latest in the
-    epic's document order (`validate_stack_order`) — a linear stack transitively contains
-    everything sorted before it, so basing on the latest one is sufficient regardless of how many
-    dependencies there are. Returns `None` when the task has no declared dependencies at all — it
-    should be based on the feature branch directly instead.
+    """Pick which of this task's own declared dependencies its working branch (and, later, a
+    manual `gh stack link` call, if the epic's stack is used) should be based on: whichever
+    dependency sorts latest in the epic's document order (`validate_stack_order`) — a linear
+    stack transitively contains everything sorted before it, so basing on the latest one is
+    sufficient regardless of how many dependencies there are. Returns `None` when the task has no
+    declared dependencies at all — it should be based on the feature branch directly instead.
 
-    Every dependency named here is guaranteed already `done` (fully signed off and linked into
-    the stack via `add-to-pr-stack`) by the time this task starts — `task_readiness.py`'s
+    Every dependency named here is guaranteed already `done` (fully signed off, with its own
+    branch and PR complete) by the time this task starts — `task_readiness.py`'s
     `is_task_eligible` gates on exactly that — so there is no backfill/placeholder concern the way
     the old eager-registration design had: an ancestor that hasn't started yet is never a real
     dependency of a task that's already eligible to run.

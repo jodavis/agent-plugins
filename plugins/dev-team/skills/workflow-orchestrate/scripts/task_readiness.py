@@ -6,15 +6,17 @@ eligible to start given its declared dependencies.
 
 Usage: task_readiness.py <task-work-item-id> [comma-separated dependency ids]
 
-A task is eligible once every declared dependency has reached "done" — fully signed off *and*
-linked into the epic's `gh stack` via `add-to-pr-stack`. This is stricter than ADR-374's original
-"ready (PR created) or done" rule: since registration into the stack no longer happens eagerly at
-a task's own start (`ensure-working-branch` never touches `gh stack` at all — see
-`stack_registration.py`), an open PR no longer implies a dependency is actually in the stack, so
-"ready" alone is no longer sufficient — a dependent must wait for its dependencies to be fully
-`done` before `ensure-working-branch`'s own dependency-anchor logic can rely on their branches
-being complete and their PRs already linked. No dependency ever needs to actually *merge*, though
-— "done" stops well short of that.
+A task is eligible once every declared dependency has reached "done" — fully signed off, with its
+own branch and PR complete. This is stricter than ADR-374's original "ready (PR created) or done"
+rule: since registration into the stack no longer happens eagerly at a task's own start
+(`ensure-working-branch` never touches `gh stack` at all — see `stack_registration.py`), an open
+PR no longer implies a dependency's branch is in its final state, so "ready" alone is no longer
+sufficient — a dependent must wait for its dependencies to be fully `done` before
+`ensure-working-branch`'s own dependency-anchor logic can rely on their branches being complete.
+Registering a dependency into the epic's `gh stack` (`gh stack link`, via `work-with-stacked-prs`)
+is now a separate, manual step that isn't gated on or implied by "done" at all — it has no bearing
+on this eligibility check, which only cares about the dependency's own git branch and PR. No
+dependency ever needs to actually *merge*, though — "done" stops well short of that.
 
 `main()` is a thin CLI wrapper so a prose skill can invoke this via `Bash`: it prints
 `is_task_eligible`'s result as `{"status": ..., "base_branch": null}` JSON to stdout on
@@ -86,11 +88,11 @@ def task_snapshot(task_work_item_id: str) -> dict:
 
 
 def is_task_eligible(task_work_item_id: str, dependency_ids: list[str]) -> Literal["eligible", "waiting", "blocked"]:
-    """A task is eligible once every declared dependency has reached "done" — fully signed off
-    and linked into the epic's `gh stack` via `add-to-pr-stack`. An open PR alone ("ready") is no
-    longer sufficient: unlike the old eager-registration design, a "ready" dependency isn't
-    necessarily in the stack yet, so `ensure-working-branch`'s dependency-anchor logic couldn't
-    safely base this task's branch on it. No dependency ever needs to actually *merge*, though —
+    """A task is eligible once every declared dependency has reached "done" — fully signed off,
+    with its own branch and PR complete. An open PR alone ("ready") is no longer sufficient:
+    unlike the old eager-registration design, a "ready" dependency's branch isn't necessarily in
+    its final state yet, so `ensure-working-branch`'s dependency-anchor logic couldn't safely base
+    this task's branch on it. No dependency ever needs to actually *merge*, though —
     "done" stops well short of that. "blocked" if any dependency reached the `failed` terminal
     state, regardless of the others. "waiting" while any dependency is still short of "done" and
     none have failed."""

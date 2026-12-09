@@ -9,8 +9,7 @@ other skill invokes `gh stack` directly; they all reference this skill's named o
 instead. This isolation is deliberate risk mitigation for a days-old public-preview GitHub CLI
 feature (see `_spec_StackedPRs.md`'s "Known upstream risk" decision). The same nine operations
 are also exposed as plain Python functions in the sibling `scripts/gh_stack.py` module — both this
-skill's prose (for agent-driven calls, including `add-to-pr-stack`'s own `link` call) and
-`gh_stack.py` (imported directly by bare scripts like `concurrent_schedule.py`/`stack_pr_poll.py`/
+skill's prose (for agent-driven calls) and `gh_stack.py` (imported directly by bare scripts like `concurrent_schedule.py`/`stack_pr_poll.py`/
 `stack_rebase_continue.py`/`stack_checkout.py`) shell out to the identical underlying commands, so
 there is still exactly one place to change if the CLI does.
 
@@ -46,9 +45,10 @@ registration.
 PR URLs directly through the API, and can create or extend a stack without ever running `init`/
 `add` first. `link` is therefore the only operation callers may run from a task's own per-task
 worktree: a task's working branch is a plain git branch, unrelated to `gh stack`, until it's PR'd
-and signed off (see `ensure-working-branch`'s own intro) — `add-to-pr-stack` calls `link` once,
-after the readiness check, from whichever worktree the task's own pipeline is already running in. No caller
-needs to route a `link` call back through the feature's shared worktree.
+and signed off (see `ensure-working-branch`'s own intro). Registering a signed-off task's branch
+into the stack is a manual step now (run `link` by hand once its PR is signed off, from
+whichever worktree the task's branch already lives in) — no caller needs to route a `link` call
+back through the feature's shared worktree.
 
 **Ad hoc/manual use** (a human, or any process outside the automated pipeline, wanting to read,
 run, or test a stacked PR's code): never check out a stack member branch directly from whatever
@@ -126,8 +126,8 @@ gh stack add [branch] [-A|-u] [-m <message>]
   commit message.
 - **Does not push** — push the new branch separately after `add` succeeds.
 - **Not currently called by any skill in this feature** — task-branch registration is done via
-  `add-to-pr-stack`'s `link` call instead (see this skill's Concurrent workers note above for
-  why). Kept here for CLI completeness.
+  the `link` operation instead (see this skill's Concurrent workers note above for why). Kept
+  here for CLI completeness.
 
 ### submit
 
@@ -275,11 +275,11 @@ gh stack link <stack-number | branch-or-pr> <branch-or-pr> [<branch-or-pr>...] [
 - Omit `--open` to leave newly-created PRs as drafts; pass it to mark new and existing PRs ready
   for review. `--remote <name>` overrides the auto-detected remote.
 - No `--json` support — read the outcome from exit code and stderr text.
-- `add-to-pr-stack` calls this (via `gh_stack.py`'s `link()`) once per task, right after the readiness check,
-  passing just the task's immediate dependency (or the feature branch, for the epic's first task)
-  and the task's own already-open PR — never the whole stack — since `link` only needs enough
-  context to place one new entry correctly, and running it from the task's own per-task worktree
-  needs no shared-worktree routing at all.
+- To register one signed-off task into its epic's stack, call this with just the task's immediate
+  dependency (or the feature branch, for the epic's first task) and the task's own already-open
+  PR — never the whole stack — since `link` only needs enough context to place one new entry
+  correctly, and running it from the task's own per-task worktree needs no shared-worktree
+  routing at all.
 
 ## `gh_stack.py`
 
