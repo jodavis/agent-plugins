@@ -45,7 +45,9 @@ worktree at this point means it isn't the fresh one this task expects.
 
 Use the `use-context-file` skill with the `work-item-id` to locate and read the context file.
 Note any of these frontmatter fields that are already set: `working_branch`, `spec_path`,
-`parent_work_item`. Skip the corresponding step below for each one found, and use the recorded
+`parent_work_item`. Also note `tracked_work_item`: `false` means `<work-item-id>` is a slug
+`/implement` generated for a run with no work item (a Plan Mode plan, a prompt, or a
+documentation edit), not a tracker key. Skip the corresponding step below for each one found, and use the recorded
 value instead of recomputing it. A pre-populated `base_branch` is never treated as a skip signal
 here — step 4 always recomputes the base branch regardless of any `base_branch` already on the
 context file.
@@ -64,18 +66,28 @@ Skip this step if `working_branch` was already known from step 2.
 
 Take `git-repo.working-branches.task`, substituting `<user-alias>` with `git-repo.user-alias`,
 `<task-work-item-id>` with the work-item-id, and `<slug>` (if present in the template) with a
-short kebab-case slug of the task. Call the result `<working-branch>`. Write it to the context
+short kebab-case slug of the task. When `tracked_work_item` is `false`, the work-item-id already
+is that slug: drop `<slug>` and the separator in front of it rather than repeating it (e.g.
+`dev/claude/<task-work-item-id>-<slug>` becomes `dev/claude/add-csv-export`). Call the result
+`<working-branch>`. Write it to the context
 file's `working_branch` field via `use-context-file`.
 
 ### 4 — Determine the base branch
 
+**Untracked run (`tracked_work_item: false`):** there's no work item, epic, or stack to base
+on. Use the repository's default branch, `git symbolic-ref --short refs/remotes/origin/HEAD`
+with the `origin/` prefix stripped (falling back to `main`). Write it to `base_branch` via
+`use-context-file`, skip 4a–4f, and go to step 5.
+
 #### 4a — Search the repo for a spec file
 
-Skip this lookup if `spec_path` was already known from step 2. Substitute `<work-item-id>` into
-`documentation.dev-specs.search` and run it. If it returns a spec file, read it and write its path
-to the context file's `spec_path` field via `use-context-file`.
+If `spec_path` was already known from step 2, use it as `<found-spec>`. Otherwise substitute
+`<work-item-id>` into `documentation.dev-specs.search` and run it, and call any spec file it
+returns `<found-spec>`. **Don't write `<found-spec>` to the context file's `spec_path`.** The
+pipeline's `researching` step (the Researcher's `research-spec`) owns `spec_path`. This lookup
+only picks the base branch, and runs before research does.
 
-Then, unless `parent_work_item` was already known from step 2, look in the spec for the parent
+Then, unless `parent_work_item` was already known from step 2, look in `<found-spec>` for the parent
 feature-work-item: a heading or field naming it, e.g. a heading shaped `<type> <key>` where
 `<type>` is `work-tracking.<provider>.feature-work-item.type` (e.g. `Epic` for a Jira project),
 or a field labelled `Parent:`. Extract the key (pattern `[A-Z]+-\d+`). That key is the parent
@@ -124,14 +136,14 @@ Once `<feature-branch>` is known, write it to the context file's `base_branch` f
 Skip this sub-step if 4d fell through to 4f (no epic known) — go straight to 4f for the base
 branch.
 
-Also skip this sub-step if `spec_path` is not known at this point (4a found no local spec file,
+Also skip this sub-step if `<found-spec>` is not known at this point (4a found no local spec file,
 and the parent feature-work-item ID was discovered only via 4c's Jira fallback). Without a spec
 document there is no validated stack order to compute from — treat `<feature-branch>` itself as
 this task's base (already written to `base_branch` in 4d) and go straight to step 5.
 
 Otherwise:
 
-1. Run `python3 "<skill-dir>/scripts/stack_registration.py" anchor "<work-item-id>" "<spec_path>"`
+1. Run `python3 "<skill-dir>/scripts/stack_registration.py" anchor "<work-item-id>" "<found-spec>"`
    via `Bash`. It prints `{"anchor_task": <task-id-or-null>}` as JSON on success — the one
    declared dependency of this task whose own branch this task should be based on, chosen as
    whichever sorts latest in the epic's document order when this task has more than one declared

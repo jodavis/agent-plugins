@@ -177,6 +177,23 @@ class TestReplaceOrAppendSection:
 # ---------------------------------------------------------------------------
 
 class TestMergePendingDeliverables:
+    def test_user_input_scratch_file_for_slug_run_lands_in_user_input_field(self, tmp_path):
+        """The orchestration loop answers an ask_user question by writing
+        <id>__User_Input.md; ResearchStep reads it back as ctx.user_input."""
+        from dev_team import PipelineContext, merge_pending_deliverables
+        context_path = tmp_path / "add-csv-export.md"
+        PipelineContext(work_item_id="add-csv-export", spec_approval="pending").save(context_path)
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / "add-csv-export__User_Input.md").write_text("Rename the flag.\nThanks.\n")
+
+        merge_pending_deliverables(context_path, "add-csv-export")
+
+        loaded = PipelineContext.load(context_path)
+        assert loaded.user_input == "Rename the flag.\nThanks."
+        assert loaded.spec_approval == "pending"
+        assert not (pending_dir / "add-csv-export__User_Input.md").exists()
+
     def test_no_pending_directory_is_a_silent_no_op(self, tmp_path):
         from dev_team import merge_pending_deliverables
         context_path = tmp_path / "ADR-999.md"
@@ -376,13 +393,22 @@ class TestDefaultResumeState:
 
     def test_defaults_to_readiness_check_when_pr_already_exists(self):
         from dev_team import default_resume_state, PipelineContext
-        ctx = PipelineContext(work_item_id="ADR-TEST", pr_url="https://github.com/org/repo/pull/1")
+        ctx = PipelineContext(
+            work_item_id="ADR-TEST", spec_path="_spec_Test.md",
+            pr_url="https://github.com/org/repo/pull/1",
+        )
         assert default_resume_state(ctx) == "readiness_check"
 
     def test_defaults_to_validating_when_no_pr_exists_yet(self):
         from dev_team import default_resume_state, PipelineContext
-        ctx = PipelineContext(work_item_id="ADR-TEST")
+        ctx = PipelineContext(work_item_id="ADR-TEST", spec_path="_spec_Test.md")
         assert default_resume_state(ctx) == "validating"
+
+    def test_defaults_to_researching_when_spec_was_never_resolved(self):
+        """researching -> failed never sets spec_path, so a bare --resume restarts research."""
+        from dev_team import default_resume_state, PipelineContext
+        ctx = PipelineContext(work_item_id="ADR-TEST")
+        assert default_resume_state(ctx) == "researching"
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +452,7 @@ class TestResumeCliIntegration:
         return constructed
 
     def test_bare_resume_flag_autodetects_validating_with_no_pr(self, tmp_path, monkeypatch):
-        context_path = self._seed_context(tmp_path, monkeypatch)
+        context_path = self._seed_context(tmp_path, monkeypatch, spec_path="_spec_Test.md")
         constructed = self._stub_pipeline(monkeypatch)
         import dev_team
         monkeypatch.setattr(sys, "argv", [
@@ -1695,6 +1721,195 @@ class TestPlanStep:
 
 
 # ---------------------------------------------------------------------------
+# ResearchStep — /implement's `researching` state
+# ---------------------------------------------------------------------------
+
+def _spec_research(status="located", spec_path="specs/Foo_Spec.md", spec_source="local", **extra):
+    payload = {"status": status, "spec_path": spec_path, "spec_source": spec_source, **extra}
+    return f"Found the spec.\n\n{json.dumps(payload)}"
+
+
+class TestResearchStep:
+    """The researching state: dispatches the Researcher's research-spec skill, gates
+    free-form-generated specs on user approval, and records spec_path."""
+
+    def make_sut(self, tmp_path, **kwargs):
+        from dev_team import PipelineContext, ResearchStep
+        ctx = PipelineContext(work_item_id="ADR-TEST", **kwargs)
+        context_path = tmp_path / "ctx.md"
+        ctx.save(context_path)
+        return ResearchStep(ctx, context_path), ctx
+
+    def test_research_step_no_research_yet_spawns_researcher(self, tmp_path):
+        sut, _ = self.make_sut(tmp_path)
+
+        actions = sut.get_actions()
+
+        assert len(actions) == 1
+        assert actions[0]["action"] == "spawn_agent"
+        assert actions[0]["agent"] == "dev-team:researcher"
+        assert actions[0]["skill"] == "research-spec"
+        assert actions[0]["args"] == "ADR-TEST"
+        assert actions[0]["write_section"] == "Spec Research"
+
+    def test_research_step_located_spec_needs_no_actions(self, tmp_path):
+        sut, _ = self.make_sut(tmp_path, spec_research=_spec_research())
+
+        assert sut.get_actions() == []
+
+    @pytest.mark.parametrize("spec_source", ["local", "confluence", "generated-plan"])
+    def test_research_step_ungated_source_returns_spec_ready_and_records_path(
+        self, tmp_path, spec_source,
+    ):
+        sut, ctx = self.make_sut(
+            tmp_path, consecutive_failures=2,
+            spec_research=_spec_research(status="generated", spec_source=spec_source),
+        )
+
+        assert sut.get_actions() == []
+        trigger = sut.handle_results()
+
+        assert trigger == "spec_ready"
+        assert ctx.spec_path == "specs/Foo_Spec.md"
+        assert ctx.spec_source == spec_source
+        assert ctx.consecutive_failures == 0
+
+    @pytest.mark.parametrize("spec_source", [
+        "generated-prompt", "generated-docs", "generated-work-item",
+    ])
+    def test_research_step_free_form_generated_spec_asks_user_for_approval(
+        self, tmp_path, spec_source,
+    ):
+        sut, ctx = self.make_sut(
+            tmp_path,
+            spec_research=_spec_research(
+                status="generated", spec_source=spec_source, summary="Adds a widget.",
+            ),
+        )
+
+        actions = sut.get_actions()
+
+        assert len(actions) == 1
+        assert actions[0]["action"] == "ask_user"
+        assert "Foo_Spec.md" in actions[0]["question"]
+        assert "Adds a widget." in actions[0]["question"]
+        assert "approve" in actions[0]["question"]
+        assert ctx.spec_approval == "pending"
+
+    def test_research_step_approval_reply_lets_research_finish(self, tmp_path):
+        sut, ctx = self.make_sut(
+            tmp_path, spec_approval="pending", user_input="Approve.",
+            spec_research=_spec_research(status="generated", spec_source="generated-prompt"),
+        )
+
+        assert sut.get_actions() == []
+        trigger = sut.handle_results()
+
+        assert trigger == "spec_ready"
+        assert ctx.spec_approval == "approved"
+        assert ctx.user_input == ""
+
+    def test_research_step_feedback_reply_respawns_researcher_with_feedback(self, tmp_path):
+        sut, ctx = self.make_sut(
+            tmp_path, spec_approval="pending", user_input="Also handle the empty case.",
+            spec_research=_spec_research(status="generated", spec_source="generated-prompt"),
+        )
+
+        actions = sut.get_actions()
+
+        assert len(actions) == 1
+        assert actions[0]["skill"] == "research-spec"
+        assert "revising" in actions[0]["message"]
+        assert ctx.spec_research == ""
+        assert ctx.spec_approval == ""
+        assert ctx.user_input == ""
+        assert ctx.spec_path == "specs/Foo_Spec.md"
+        assert "### Feedback round 1" in ctx.spec_feedback
+        assert "Also handle the empty case." in ctx.spec_feedback
+
+    def test_research_step_second_feedback_reply_appends_round(self, tmp_path):
+        sut, ctx = self.make_sut(
+            tmp_path, spec_approval="pending", user_input="Rename it.",
+            spec_feedback="### Feedback round 1\n\nFirst note.",
+            spec_research=_spec_research(status="generated", spec_source="generated-docs"),
+        )
+
+        sut.get_actions()
+
+        assert "First note." in ctx.spec_feedback
+        assert "### Feedback round 2\n\nRename it." in ctx.spec_feedback
+
+    def test_research_step_reply_without_pending_question_is_ignored(self, tmp_path):
+        sut, ctx = self.make_sut(
+            tmp_path, user_input="stray", spec_research=_spec_research(),
+        )
+
+        assert sut.get_actions() == []
+        assert ctx.user_input == ""
+        assert ctx.spec_feedback == ""
+
+    def test_research_step_failed_research_returns_research_failed(self, tmp_path):
+        sut, ctx = self.make_sut(
+            tmp_path,
+            spec_research=_spec_research(
+                status="failed", spec_path="", spec_source="", reason="Nothing to build from.",
+            ),
+        )
+
+        assert sut.get_actions() == []
+        trigger = sut.handle_results()
+
+        assert trigger == "research_failed"
+        assert "Nothing to build from." in ctx.last_failure
+        assert ctx.spec_research == ""
+        assert ctx.spec_path == ""
+        assert ctx.consecutive_failures == 1
+
+    def test_research_step_unparseable_research_returns_research_failed(self, tmp_path):
+        sut, ctx = self.make_sut(tmp_path, spec_research="I looked around but wrote no JSON.")
+
+        assert sut.get_actions() == []
+        assert sut.handle_results() == "research_failed"
+        assert "did not report a usable spec" in ctx.last_failure
+
+
+class TestIsApprovalReply:
+    @pytest.mark.parametrize("answer", ["approve", "Approved!", " LGTM ", "yes", "looks good."])
+    def test_is_approval_reply_approval_words_return_true(self, answer):
+        from dev_team import is_approval_reply
+        assert is_approval_reply(answer) is True
+
+    @pytest.mark.parametrize("answer", ["", "no", "approve, but rename the section", "continue"])
+    def test_is_approval_reply_other_text_returns_false(self, answer):
+        from dev_team import is_approval_reply
+        assert is_approval_reply(answer) is False
+
+
+class TestWorkflowAssetResearching:
+    ASSETS_DIR = SCRIPTS_DIR.parent / "assets"
+
+    def test_workflow_asset_boot_trigger_enters_researching(self):
+        from dev_team import parse_workflow
+        workflow = parse_workflow(self.ASSETS_DIR / "implement-task-plan.md")
+        assert workflow.transitions["init"] == {"setup_done": "researching"}
+
+    def test_workflow_asset_researching_routes_to_planning_or_failed(self):
+        from dev_team import parse_workflow
+        workflow = parse_workflow(self.ASSETS_DIR / "implement-task-plan.md")
+        assert workflow.transitions["researching"] == {
+            "spec_ready": "planning", "research_failed": "failed",
+        }
+
+    def test_workflow_asset_every_state_has_a_step_handler(self, tmp_path):
+        from dev_team import DevTeamPipeline, PipelineContext, parse_workflow
+        workflow = parse_workflow(self.ASSETS_DIR / "implement-task-plan.md")
+        ctx = PipelineContext(work_item_id="ADR-TEST")
+        pipeline = DevTeamPipeline(ctx, tmp_path / "ctx.md", tmp_path / "logs", workflow)
+        non_terminal = set(workflow.transitions) - {workflow.initial_state}
+        assert non_terminal <= set(pipeline.step_handlers)
+
+
+# ---------------------------------------------------------------------------
 # _find_repo_root
 # ---------------------------------------------------------------------------
 
@@ -1759,14 +1974,15 @@ class TestFindRepoRoot:
 # ---------------------------------------------------------------------------
 
 class TestEventNamePerStep:
-    """Every single-action Step declares a stable EVENT_NAME; spec-finding (and
-    readiness_check's own children) don't. `ReadinessCheckStep` itself carries
+    """Every single-action Step declares a stable EVENT_NAME; readiness_check's own children
+    don't. `ReadinessCheckStep` itself carries
     EVENT_NAME = "readiness_check" directly — unchanged from its pre-rename value on purpose (the
     display name `handles` was renamed to `readiness_check`, but the hook-config identifier
     stays `readiness_check` so an existing project's `before-readiness_check`/`after-readiness_check-*` config keeps
     firing) — there is no separate hand-off step to carry it instead."""
 
     @pytest.mark.parametrize("step_class_name,expected_event", [
+        ("ResearchStep", "research"),
         ("PlanStep", "plan"),
         ("BuildStep", "implement"),
         ("RefactorStep", "refactor"),
@@ -1781,10 +1997,6 @@ class TestEventNamePerStep:
         import dev_team
         step_class = getattr(dev_team, step_class_name)
         assert step_class.EVENT_NAME == expected_event
-
-    def test_find_spec_step_has_no_event_name(self):
-        from dev_team import FindSpecStep
-        assert FindSpecStep.EVENT_NAME is None
 
     @pytest.mark.parametrize("step_class_name", [
         "ReviewerReadinessCheckStep", "BuildValidationStep",
@@ -1877,7 +2089,7 @@ class TestHookPhaseGating:
         action = {"action": "spawn_agent", "skill": "review-readiness-check"}
         step = _StubStep([action], "approved")
         # No EVENT_NAME attribute — getattr(...) falls back to None, mirroring
-        # FindSpecStep (and readiness_check's children).
+        # readiness_check's children.
         pipeline = self._make_pipeline(ctx, context_path, step)
 
         with pytest.raises(SystemExit):

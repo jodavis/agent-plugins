@@ -48,13 +48,14 @@ yourself after producing one — wait to be resumed.
   `done: pipeline failed: <reason, plus the #209 external-dependency note if present> — no further
   turns`. No resumption is expected after this.
 - **Anything else** — a question that needs a human answer (the troubleshooter returned
-  `needs_user_input`: report the problem, its exact question, and any options it suggested), or an
+  `needs_user_input`: report the problem, its exact question, and any options it suggested; or
+  step 1c found an `ask_user` descriptor: report its `question` verbatim), or an
   unexpected-termination report (see above). Return as much detail as the situation warrants, not
   a one-liner; end a question with the question itself. A resumption message that is *not*
   literally `continue` is the human's raw answer to the question you most recently asked — apply
-  it per "Running the troubleshooter agent" below, which resumes whichever sub-step asked it, and
-  end this turn again per one of these three shapes once that sub-step (and step 1b/1c after it)
-  has run.
+  it per "Running the troubleshooter agent" below, which resumes whichever sub-step asked it, or
+  per "Answering an `ask_user` question" below if that's what you last asked. End this turn again
+  per one of these three shapes once that sub-step (and step 1b/1c after it) has run.
 
 ## Steps
 
@@ -246,6 +247,13 @@ Let `descriptors` be the parsed JSON array. The array always has at least one it
 Run the troubleshooter agent (see below) with `problem: <descriptors[0].trigger`. Its
 `"continue"` outcome means retry step 1b.
 
+**If `descriptors` is a single-item array and `descriptors[0].action == "ask_user"`:**
+
+The step machine needs a decision from the user, e.g. approving a spec the Researcher generated.
+Don't answer it yourself, and don't involve the troubleshooter. End this turn with the "anything
+else" shape: `descriptors[0].question`, verbatim, as the whole response. When resumed, follow
+"Answering an `ask_user` question" below.
+
 **All other lists (multiple items, a single `spawn_agent`/`run_script`/`hooks` item):**
 
 This is a real batch of work the step machine wants dispatched — but not this turn. If the
@@ -262,6 +270,27 @@ proceed — this is an unknown condition. Run the troubleshooter agent (see belo
 `"continue"` outcome means retry step 1b. Only if the troubleshooter itself returns
 `"terminate"` do you fall back to ending this turn with the "anything else" shape above, in full
 detail: the raw `descriptors` JSON, what shape you expected, and why it didn't match.
+
+## Answering an `ask_user` question
+
+The resumption message is the human's raw answer. Hand it to the step machine through the same
+pending-deliverable mechanism workers use. `dev_team.py` merges it into the context file's `User
+Input` section on its next run, and the step that asked reads it there:
+
+```bash
+python3 -c "
+from pathlib import Path; import sys
+pending = Path('<context_file>').parent / '.pending'
+pending.mkdir(parents=True, exist_ok=True)
+(pending / '<work-item-id>__User_Input.md').write_text(sys.stdin.read().strip() + '\n', encoding='utf-8')
+" <<'ANSWER_HEREDOC'
+<user_answer>
+ANSWER_HEREDOC
+```
+
+Then run step 1b and continue through 1c as usual. This applies even if the answer is literally
+`continue`: an answer to an `ask_user` question is always written out, never treated as a
+dispatch instruction.
 
 ## Running the troubleshooter agent
 

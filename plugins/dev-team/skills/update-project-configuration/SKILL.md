@@ -184,12 +184,13 @@ the unconditional `after-<event>` entries); `run-hook-instructions` owns dispatc
 already-resolved map to the real tool call each instruction describes — this subsection doesn't
 repeat either's mechanics.
 
-Available `<trigger>` values per event (a step whose trigger isn't listed here — `research`,
-`create-pr`, `plan`, `fix` — only ever has one outcome shape, so only the unconditional
-`after-<event>` key applies to it):
+Available `<trigger>` values per event (a step whose trigger isn't listed here — `create-pr`,
+`plan`, `fix` — only ever has one outcome shape, so only the unconditional `after-<event>` key
+applies to it):
 
 | Event | Triggers |
 |---|---|
+| `research` | `spec_ready`, `research_failed` |
 | `debug` | `debug_done`, `reproduction_failed` |
 | `implement` | `build_done` |
 | `refactor` | `refactor_done` |

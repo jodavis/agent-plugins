@@ -2,6 +2,8 @@
 """Initialise the dev-team context file at a given path.
 
 Usage: init-context-file.py <work-item-id> <context-file> [--invocation-prompt <text>]
+           [--untracked] [--input-kind work-item|plan|request] [--plan-file <path>]
+           [--source-checkout <path>]
 
 Creates the file with default frontmatter if it does not already exist, with the
 verbatim invocation prompt (if given) as its first body section and the merged
@@ -15,11 +17,17 @@ a skill that isn't itself the top-level entry point for a user-invoked command â
 skill resolving the context file mid-pipeline, where the invocation prompt was already
 recorded (or deliberately not available) at creation time.
 
+`--untracked`, `--input-kind`, `--plan-file` and `--source-checkout` record what `/implement`
+was given, for the Researcher's `research-spec` skill: `--untracked` marks `<work-item-id>` as a
+locally-generated slug rather than a tracker key, and the rest say where the input lives. Like
+`--invocation-prompt`, they only take effect when the file is created.
+
 The Project Configuration section uses the same `<!-- section:Project Configuration -->`
 sentinel and plain-JSON body that dev_team.py's PipelineContext reads and writes, so a
 context file is interchangeable regardless of which of the two ever creates it first.
 """
 
+import argparse
 import datetime
 import json
 import sys
@@ -34,29 +42,27 @@ sys.path.insert(0, str(_MERGE_CONFIG_SCRIPTS_DIR))
 from merge_config import YamlParseError, build_merged_config  # noqa: E402
 
 
+INPUT_KINDS = ("work-item", "plan", "request")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="init-context-file.py")
+    parser.add_argument("work_item_id", metavar="work-item-id")
+    parser.add_argument("context_file", metavar="context-file")
+    parser.add_argument("--invocation-prompt", default="")
+    parser.add_argument(
+        "--untracked", action="store_true",
+        help="work-item-id is a locally-generated slug, not a tracker key",
+    )
+    parser.add_argument("--input-kind", choices=INPUT_KINDS, default="work-item")
+    parser.add_argument("--plan-file", default="")
+    parser.add_argument("--source-checkout", default="")
+    return parser.parse_args(argv)
+
+
 def main() -> None:
-    if len(sys.argv) < 3:
-        print(
-            "Usage: init-context-file.py <work-item-id> <context-file> "
-            "[--invocation-prompt <text>]",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    work_item_id = sys.argv[1]
-    context_path = Path(sys.argv[2]).expanduser()
-
-    invocation_prompt = ""
-    rest = sys.argv[3:]
-    if rest:
-        if len(rest) != 2 or rest[0] != "--invocation-prompt":
-            print(
-                "Usage: init-context-file.py <work-item-id> <context-file> "
-                "[--invocation-prompt <text>]",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        invocation_prompt = rest[1]
+    args = parse_args(sys.argv[1:])
+    context_path = Path(args.context_file).expanduser()
 
     if context_path.exists():
         return
@@ -70,9 +76,16 @@ def main() -> None:
     context_path.parent.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.datetime.now().isoformat()
     template = _TEMPLATE_PATH.read_text(encoding="utf-8")
-    content = template.format(work_item_id=work_item_id, timestamp=timestamp)
-    if invocation_prompt:
-        content += f"\n<!-- section:Invocation -->\n\n{invocation_prompt.strip()}\n"
+    content = template.format(
+        work_item_id=args.work_item_id,
+        timestamp=timestamp,
+        tracked_work_item="false" if args.untracked else "true",
+        input_kind=args.input_kind,
+        plan_file=args.plan_file,
+        source_checkout=args.source_checkout,
+    )
+    if args.invocation_prompt:
+        content += f"\n<!-- section:Invocation -->\n\n{args.invocation_prompt.strip()}\n"
     content += (
         "\n<!-- section:Project Configuration -->\n\n"
         f"{json.dumps(config, indent=2)}\n"

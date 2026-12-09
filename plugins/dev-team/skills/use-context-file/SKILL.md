@@ -45,12 +45,25 @@ Read `<context-file>` and extract these YAML frontmatter fields:
 | Field | Meaning |
 |---|---|
 | `work_item_id` | The work item actively being worked on |
-| `spec_path` | Repo-relative path to the spec file (may be empty) |
+| `spec_path` | Path to the spec file: repo-relative, or absolute for a spec outside the repo such as a Confluence mirror. Set only by the `/implement` pipeline's `researching` step (may be empty) |
 | `working_branch` | The working branch for this task-work-item (may be empty) |
 | `base_branch` | Base branch this task-work-item's working branch was created from (may be empty) |
 | `parent_work_item` | The parent feature-work-item ID, if one was found (may be empty) |
 | `pr_url` | URL of the GitHub PR (may be empty) |
 | `state` | Current workflow state |
+| `tracked_work_item` | `false` when `work_item_id` is a locally-generated slug, not a tracker key (see below). Missing or empty means `true` |
+| `input_kind` | What `/implement` was given: `work-item`, `plan`, or `request` (a prompt or a documentation edit) |
+| `plan_file` | Path to the Plan Mode plan, for `input_kind: plan` (may be empty) |
+| `source_checkout` | The checkout `/implement` was invoked from, where a documentation edit lives (may be empty) |
+| `spec_source` | How the Researcher got the spec, e.g. `local`, `confluence`, `generated-prompt` (may be empty) |
+
+**Untracked runs (`tracked_work_item: false`).** `/implement` started from a Plan Mode plan, a
+prompt, or a documentation edit, with no work item. `work_item_id` is a natural slug (e.g.
+`add-csv-export`) that names the context file, branch, and PR, but it isn't a tracker key. Every
+skill and agent must skip any step that reads, updates, assigns, transitions, or comments on a
+work item in Jira or GitHub Issues, and must not link a work item from commits or PRs. Treat
+those steps as not applicable (succeed without doing them), not as failures. This takes
+precedence over a skill's own defaults, the same way the `Invocation` section does.
 
 Fields marked "may be empty" are not guaranteed to be set — a caller that needs one and finds it
 empty must compute it itself (see e.g. `ensure-working-branch`) rather than assuming a default.

@@ -1,7 +1,9 @@
 ```mermaid
 stateDiagram-v2
     [*] --> init
-    init --> planning : setup_done
+    init --> researching : setup_done
+    researching --> planning : spec_ready
+    researching --> failed : research_failed
     planning --> building : ready
     building --> refactoring : build_done
     refactoring --> validating : refactor_done
@@ -20,6 +22,16 @@ stateDiagram-v2
     done --> [*]
     failed --> [*]
 ```
+
+The `researching` state is where the pipeline gets its spec. The Researcher (`research-spec`)
+takes whatever `/implement` was given and either finds an existing spec (a repo-local file, or a
+Confluence page it mirrors locally) or writes one: from a Plan Mode plan, a plain prompt, a
+documentation edit, or a work item that has no spec anywhere. It records the result in the
+`Spec Research` section and `ResearchStep` copies its path to `spec_path`, which every later step
+reads. Specs written from a prompt, a documentation edit, or a spec-less work item pause for the
+user's approval (an `ask_user` action) before `spec_ready`; feedback instead of approval sends the
+Researcher round again to revise the spec. `research_failed` (nothing usable to build a spec
+from) ends the pipeline. See `_doc_ImplementInputs.md` at the repo root.
 
 The `readiness_check` state runs three tasks in parallel before making its decision:
 

@@ -8,6 +8,10 @@ description: Only use when instructed.
 
 - `--work-item-id` — the resolved work item identifier (e.g. `PROJ-123` or `Issue-444`)
 - `--workflow` — the pipeline filename stem (e.g. `implement-task-plan`)
+- `--untracked`, `--input-kind <work-item|plan|request>`, `--plan-file <path>` — optional, from
+  `/implement` when it was given something other than a single work item. `--work-item-id` is
+  then a natural slug, not a tracker key. Pass them through to `create-context-file`
+  unchanged.
 
 `<skill-dir>` below refers to this skill's own base directory — the "Base directory
 for this skill" path shown when this skill was invoked. Resolve it to that literal
@@ -45,6 +49,11 @@ of it, since you run inline rather than as a separate spawn. Find its verbatim t
 `create-context-file`'s `--invocation-prompt`. If instead you're handling one task out of several
 in a fan-out (`concurrent-orchestrate`), there's no single invocation describing just this one
 task — omit it.
+
+Also pass `--source-checkout <path>`, where `<path>` is `git rev-parse --show-toplevel` run from
+your own working directory: the checkout the user invoked from, before any worktree exists. The
+Researcher reads a user's documentation edits from there. Pass through any `--untracked`,
+`--input-kind`, and `--plan-file` you were given.
 
 This is a no-op if the context file already exists (a resumed run) — safe to always run, no
 branching of your own needed.
@@ -98,7 +107,9 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    now (e.g. `implement.md`'s single-task path), or by whatever means your own instructions
    already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
    reporting). Stop following this procedure for this task.
-3. **Question:** get it in front of a human — directly, if that's you right now, or by whatever
+3. **Question:** this includes the `researching` step asking the user to approve a spec the
+   Researcher generated. Show the question as-is, including the spec's path, so the user can
+   open it. Get it in front of a human — directly, if that's you right now, or by whatever
    means your own instructions use — then `SendMessage(to: <this task's agent id>, message: <the
    answer>)` once you have one, and repeat from 1.
 4. **Routine:** briefly summarize the orchestrator's `done: ... — next: ...` line for the user -
