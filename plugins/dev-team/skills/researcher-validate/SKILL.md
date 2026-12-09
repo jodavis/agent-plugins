@@ -27,7 +27,7 @@ For each exit criterion, determine its status by reading the evidence the caller
 - Read each linked test file
 - Check whether the criterion is demonstrably met, partially met, or not met
 
-Do not assume a criterion passes because the Developer said it does. Read the actual code
+Do not assume a criterion passes because the work summary said it does. Read the actual code
 and tests. For behaviour-level criteria (Gherkin scenarios), verify there is a test that
 exercises the scenario — not just that the code path exists.
 

@@ -296,7 +296,7 @@ def compute_next_batch(target: TargetSpec) -> dict:
     "blocked_tasks": [...], "running": [...], "human_tasks": [...]}`. `"human_tasks"` lists any
     task that is otherwise eligible (not yet started, all dependencies satisfied) but whose
     heading is marked 🧑 (human-required, see task_dependencies.HUMAN_MARKER) — such a task is
-    never included in `"spawn"`, since a human, not the Developer agent, must actually do it; it
+    never included in `"spawn"`, since a human, not the Hacker agent, must actually do it; it
     is reported here instead so it isn't silently dropped from view. Never spawns anything —
     deterministic computation only. Raises `RuntimeError` if the epic's spec branch doesn't exist
     yet (`/write-dev-spec` was never run for it) — there is nothing this script or its caller can

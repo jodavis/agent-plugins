@@ -238,7 +238,7 @@ class TestComputeNextBatchHumanTasks:
         # dependencies; ADR-2 is a normal agent task (🤖) that depends on it. Issue #219: `/implement
         # up to <key>` must never attempt to implement a task the spec itself marked human — such a
         # task must never appear in compute_next_batch's own "spawn" list, the exact list
-        # concurrent-orchestrate's spawn loop hands off to the Developer agent with no further
+        # concurrent-orchestrate's spawn loop hands off to the Hacker agent with no further
         # filtering of its own.
         _set_repo_root(tmp_path, monkeypatch)
         _write_human_agent_spec(tmp_path)

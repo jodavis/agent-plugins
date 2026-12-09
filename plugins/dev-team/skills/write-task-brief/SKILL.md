@@ -93,7 +93,7 @@ Format when explicitly empty:
 ```
 
 **Files and interfaces to create or modify**
-List each file by path. For each: whether it is new or modified, and one sentence on what changes. Call out existing utilities, base classes, or patterns the developer should reuse rather than reinvent — include file paths.
+List each file by path. For each: whether it is new or modified, and one sentence on what changes. Call out existing utilities, base classes, or patterns the Hacker should reuse rather than reinvent — include file paths.
 
 **Known ambiguities**
-Concrete questions the developer may need answered before or during implementation. Only include genuine gaps — not rhetorical questions or things already resolved in the spec.
+Concrete questions the Hacker may need answered before or during implementation. Only include genuine gaps — not rhetorical questions or things already resolved in the spec.

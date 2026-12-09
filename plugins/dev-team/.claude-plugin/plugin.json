@@ -1,6 +1,6 @@
 {
   "name": "dev-team",
-  "version": "1.6.30",
-  "description": "Dev-team agent pipeline: planner, researcher, developer, and reviewer agents for implementing Jira tasks.",
+  "version": "1.6.31",
+  "description": "Dev-team agent pipeline: planner, researcher, hacker, developer, and reviewer agents for implementing Jira tasks.",
   "commands": "./commands"
 }

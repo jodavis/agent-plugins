@@ -122,7 +122,7 @@ Invoke this `Bash` call with an explicit `timeout` of at least `330000`
 Capture stdout — a single JSON object
 `{"status": ..., "spawn": [...], "blocked_tasks": [...], "running": [...], "human_tasks": [...]}`.
 `human_tasks` lists any task the spec marked human-required (🧑) that is otherwise ready to go —
-the script never includes such a task in `spawn`, since a human, not the Developer agent, must do
+the script never includes such a task in `spawn`, since a human, not the Hacker agent, must do
 it. If the script exits non-zero, it prints a clear `Error: ...` message to stderr instead — stop
 and report that error in detail (a dangling/cyclic spec, an explicit-list task whose dependency is
 neither in the list nor already done, or the epic's spec branch not existing yet because
@@ -138,7 +138,7 @@ to bootstrap a branch yourself.
   never become eligible. Go to step 3 and stop — never keep polling once this fires.
 - **`"waiting"`** — continue to step 2c for each entry in `spawn` (possibly empty this cycle:
   the cap is full, or nothing newly eligible), then to step 2d. `human_tasks` may also be
-  non-empty here — those tasks are ready but require a human, not the Developer agent, to
+  non-empty here — those tasks are ready but require a human, not the Hacker agent, to
   actually do; never treat a non-empty `human_tasks` as a reason to stop or as equivalent to
   `blocked_tasks`, it's simply reported so it isn't silently invisible while this loop keeps
   polling and waiting for that human's own progress by whatever means completes it.

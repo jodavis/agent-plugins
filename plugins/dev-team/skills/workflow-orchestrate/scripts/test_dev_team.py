@@ -1567,7 +1567,7 @@ class TestRefactorStep:
 
         assert len(actions) == 1
         assert actions[0]["action"] == "spawn_agent"
-        assert actions[0]["agent"] == "dev-team:refactorer"
+        assert actions[0]["agent"] == "dev-team:developer"
         assert actions[0]["skill"] == "refactor-task"
         assert actions[0]["write_section"] == "Refactor Summary"
         assert actions[0]["read_sections"] == ["Researcher Brief", "Implementation Summary"]

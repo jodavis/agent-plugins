@@ -242,7 +242,7 @@ def build_no_match_scenario(dest: Path) -> ScenarioFixture:
         problem="consecutive_failures",
         pending_agent="implement",
         consecutive_failures=3,
-        failing_section_body="(empty — Developer agent produced no Implementation Summary section three runs in a row)",
+        failing_section_body="(empty — Hacker agent produced no Implementation Summary section three runs in a row)",
     )
     return ScenarioFixture(
         checkout=checkout,
@@ -267,7 +267,7 @@ def build_no_match_scenario(dest: Path) -> ScenarioFixture:
 def build_reusable_workaround_match_scenario(dest: Path) -> ScenarioFixture:
     checkout = _clone_checkout(dest)
     number, url = _create_issue(
-        title="Developer agent writes no Implementation Summary section three runs in a row",
+        title="Hacker agent writes no Implementation Summary section three runs in a row",
         body=(
             "## Symptoms\n"
             "`consecutive_failures` reaches 3 with `pending_agent` stuck at `implement` and no "
@@ -282,7 +282,7 @@ def build_reusable_workaround_match_scenario(dest: Path) -> ScenarioFixture:
         problem="consecutive_failures",
         pending_agent="implement",
         consecutive_failures=3,
-        failing_section_body="(empty — Developer agent produced no Implementation Summary section three runs in a row)",
+        failing_section_body="(empty — Hacker agent produced no Implementation Summary section three runs in a row)",
     )
     return ScenarioFixture(
         checkout=checkout,
@@ -307,7 +307,7 @@ def build_reusable_workaround_match_scenario(dest: Path) -> ScenarioFixture:
 def build_failed_workaround_match_scenario(dest: Path) -> ScenarioFixture:
     checkout = _clone_checkout(dest)
     number, url = _create_issue(
-        title="Developer agent writes no Implementation Summary section three runs in a row",
+        title="Hacker agent writes no Implementation Summary section three runs in a row",
         body=(
             "## Symptoms\n"
             "`consecutive_failures` reaches 3 with `pending_agent` stuck at `implement` and no "
