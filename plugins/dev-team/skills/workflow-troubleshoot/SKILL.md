@@ -142,8 +142,7 @@ first).
 Runs after a workaround has been applied and an issue has been filed or updated — whether via
 "Before diagnosing" step 4's reused-workaround path, or via "Diagnosis steps"/"Fix strategies"
 above. Read `troubleshooter.can-fix` and `troubleshooter.can-push-fix` through
-`get-project-configuration`'s merged output (or the context file's already-resolved
-`Project Configuration` section, if present).
+`get-project-configuration`'s merged output.
 
 1. **Neither flag set:** do not attempt a code change. Issue logging above is unaffected either
    way — this step only gates the fix itself.
@@ -182,11 +181,11 @@ above. Read `troubleshooter.can-fix` and `troubleshooter.can-push-fix` through
         promote it out of draft or request review — this skill's job stops at opening the draft
         PR.
      6. Add the PR link plus a description of the change to the issue.
-3. Apply the `message-attribution` skill's line to every issue or comment body written anywhere
-   in this skill — "Before diagnosing" above, the new-issue/cross-link/matched-issue-update
-   bullets in "Fix strategies" above, this section's issue comments, and (per `create-pr`'s own
-   structured body convention, reused above) the final line of the PR title/body overwritten via
-   `update_pull_request` in the `can-push-fix` sub-step — per existing convention.
+3. Use the `message-attribution` skill on every issue or comment body written anywhere in this
+   skill before posting it — "Before diagnosing" above, the new-issue/cross-link/matched-issue-
+   update bullets in "Fix strategies" above, this section's issue comments, and (per
+   `create-pr`'s own structured body convention, reused above) the PR title/body overwritten via
+   `update_pull_request` in the `can-push-fix` sub-step.
 
 ## Output
 

@@ -41,7 +41,8 @@ concurrency:
   max-parallel-tasks: 1
 
 attribution:
-  message: null
+  enabled: true
+  user: null
 
 git-repo:
   user-alias: claude

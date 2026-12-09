@@ -48,16 +48,16 @@ mcp__plugin_github_github__pull_request_review_write(method="create", owner=<own
 mcp__plugin_github_github__add_comment_to_pending_review(owner=<owner>, repo=<repo>, pullNumber=<number>, path=<file>, line=<line>, side="RIGHT", subjectType="LINE", body=<comment>)
 ```
 
-Get the configured attribution line once (via the `message-attribution` skill) before gathering
-inline issues, then append it to each inline comment's `body` in this step — every inline
-comment carries it, not just the overall review summary.
+Draft every inline comment body plus the overall summary body (step 3) together, then apply the
+`message-attribution` skill to that whole batch at once — if it shows the draft to the human for
+confirmation, show the full batch together for one combined confirmation rather than
+interrupting once per comment — before posting any of it. It appends its attribution line to
+each body, including step 3's summary below.
 
 **3. Submit the pending review** — use `event: COMMENT`, not `APPROVE` or `REQUEST_CHANGES` (GitHub rejects those when reviewer and PR author share the same account):
 ```
 mcp__plugin_github_github__pull_request_review_write(method="submit_pending", owner=<owner>, repo=<repo>, pullNumber=<number>, body=<overall summary>, event="COMMENT")
 ```
-
-Append the same attribution line to step 3's `body` argument too.
 
 ## Responding to and resolving threads
 
@@ -66,8 +66,8 @@ Append the same attribution line to step 3's `body` argument too.
 mcp__plugin_github_github__add_reply_to_pull_request_comment(owner=<owner>, repo=<repo>, pullNumber=<number>, commentId=<numeric id>, body=<reply>)
 ```
 
-Before this call, use the `message-attribution` skill to get the configured attribution line, if
-any, and append it to the `body` argument.
+Before this call, use the `message-attribution` skill on the draft reply, then post the result
+as the `body` argument.
 
 **Resolve a thread** (use the node ID `PRRT_...`):
 ```

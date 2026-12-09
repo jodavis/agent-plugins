@@ -4,6 +4,15 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
+## Check for an already-resolved context file first
+
+If a context file has already been resolved for the current work item earlier in this task (via
+`use-context-file`), read the needed field(s) from that file's `<!-- section:Project
+Configuration -->` section instead — it's the same merged JSON this skill would otherwise
+compute, cached once at the start of the pipeline workflow. Only fall through to "Getting the
+merged configuration" below when no such context file applies (e.g. a plain interactive session
+with no active work-item pipeline).
+
 ## Getting the merged configuration
 
 `<skill-dir>` refers to this skill's own base directory — the "Base directory for this
@@ -153,21 +162,25 @@ Defaults to `true`.
 Set to `false` for a project that doesn't want new commits appearing mid-review — the sub-reviewer
 still reports the same coverage gaps as findings, it just never writes a file.
 
-### `attribution.message` — string, or `null`
+### `attribution` — `enabled` (boolean) and `user` (string, or `null`)
 
-The wording used for the "Written by `<name>`" line that message-producing skills append to
-commit messages, PR descriptions, PR/review comments, and work-item descriptions/comments — see
-the `message-attribution` skill for the exact formatting rule and the list of channels it covers.
-**If `attribution.message` is `null` or absent (the shipped default), no attribution line is
-added anywhere.** Set an explicit value to opt in:
+Controls the "Written by `<model>`" line that `message-attribution` appends to commit messages,
+PR descriptions, PR/review comments, work-item descriptions/comments, and other human-facing
+messages — see that skill for the exact wording rules (including the `as <agent>` and
+`and reviewed by <user> before posting` clauses) and the full list of channels it covers.
+
+- **`enabled`** — defaults to `true`. Set to `false` to turn attribution off entirely for this
+  project; output is then byte-for-byte the same as if `message-attribution` were never
+  consulted.
+- **`user`** — defaults to `null`. Set it to a display name to use for the "reviewed by
+  `<user>`" clause instead of having `message-attribution` infer one from `git config
+  user.name` (or ask directly when that inference doesn't produce a usable human name):
 
 ```yaml
 attribution:
-  message: Written by <name>
+  enabled: true
+  user: Jane Doe
 ```
-
-The configured string is used verbatim as `<name>` in `Written by <name>` — there is no
-separate built-in default name to fall back to.
 
 ### `troubleshooter.can-fix` / `troubleshooter.can-push-fix` — booleans
 

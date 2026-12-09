@@ -11,12 +11,9 @@ Configure this via `get-project-configuration`'s `developer-standards` section.
 
 ## Configured behavior
 
-If a context file has already been resolved for the current work item earlier in this task (via
-`use-context-file`), read `developer-standards` from that file's
-`<!-- section:Project Configuration -->` section. Otherwise, invoke
-`get-project-configuration` directly.
+Invoke `get-project-configuration` and read `developer-standards`.
 
-Either way, `developer-standards` is a filename → description map,
+`developer-standards` is a filename → description map,
 each filename relative to the repo root. 
 Call `Read` directly on each filename — do not check existence first with `Glob`, `find`, or a
 `Bash` loop. A missing file simply fails the `Read` call, which answers the existence question in
