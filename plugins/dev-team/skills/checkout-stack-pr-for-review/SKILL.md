@@ -10,8 +10,9 @@ environment variable.
 
 **Why this exists:** a task's own working branch and the epic's `gh stack` are both actively
 managed by other processes for as long as the epic is in flight — `implement` (via its own
-per-task worktree) while the task is active, and `add-to-pr-stack`/`monitor-stack` (via the
-epic's shared worktree) once it's signed off and linked. Checking out a stacked branch directly
+per-task worktree) while the task is active, and a human manually running `gh stack link`/
+`watch-stack` (via the epic's shared worktree) once it's signed off and linked. Checking out a
+stacked branch directly
 from a *third* location risks exactly the collision this skill exists to prevent: an uncommitted
 local change, a stray commit, or a half-finished rebase left on a branch one of those other
 processes expects to find clean and already at a known commit. A throwaway branch off the same

@@ -20,8 +20,9 @@ the sibling `workflow-orchestrate` skill's `task_dependencies.py`, so no separat
 **This skill never touches `gh stack`.** A task's working branch is a plain git branch, based
 directly on whichever of its own declared dependencies is furthest along the epic's stack (or the
 feature branch, if it has none) — never registered into the epic's `gh stack` itself. That
-registration is `add-to-pr-stack`'s sole job, and only happens once this task's own PR has been
-signed off (see that skill). 
+registration is a manual step (`gh stack link`, via `work-with-stacked-prs`'s `link` operation),
+done by a human once this task's own PR has been signed off, not something this pipeline does on
+its own.
 
 ## Configured behavior
 
@@ -147,9 +148,10 @@ Otherwise:
    this task's own context file's `base_branch` field via `use-context-file` (overwriting the
    `<feature-branch>` placeholder 4d wrote).
 
-This task's branch is **not** registered into the epic's `gh stack` here, and `added_to_stack`
-stays unset for the rest of implementation, review, and the readiness check — see this skill's own intro.
-`add-to-pr-stack` is the sole place that registration happens, once this task's PR is signed off.
+This task's branch is **not** registered into the epic's `gh stack` here, and stays unregistered
+for the rest of implementation, review, and the readiness check — see this skill's own intro.
+Registration (`gh stack link`) is a manual step, done once this task's PR is signed off, not
+something the pipeline triggers on its own.
 
 #### 4f — Fallback when no epic is known
 
