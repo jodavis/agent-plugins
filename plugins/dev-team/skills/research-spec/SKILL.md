@@ -118,6 +118,11 @@ Then:
    `GetMcpTools`/`CallMcpTool`. Use the same one-time reauth-and-retry on an auth failure. If no
    Atlassian server is connected, or auth still fails after the retry, report `status: failed`
    saying so. Don't fall back to generating a spec, because the work item does have one.
+
+   You can only reach the read-only operations the `researcher` agent definition lists by name
+   for the common Atlassian server names. If `ToolSearch` finds nothing even though the user has
+   Atlassian connected, the connector probably uses a server name that isn't listed. Say so in
+   `reason`, so the user knows to add their server's tool names to `agents/researcher.md`.
 2. Get the `cloudId` from `getAccessibleAtlassianResources`, matching the page URL's site. Take
    the page ID from the URL (`/pages/<id>/`), then call `getConfluencePage` with
    `contentFormat: "markdown"`.

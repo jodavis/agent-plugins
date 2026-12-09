@@ -53,7 +53,8 @@ of input this is and to give the run a name.
   Call the path `<plan-file>`.
 - **`request`** otherwise, if there's anything to go on: request text in the arguments (a
   plain prompt, or a description of documentation the user edited), or empty arguments with
-  uncommitted changes in this checkout (`git status --porcelain` prints something). The
+  uncommitted changes in this checkout (`git status --porcelain` lists something outside
+  `.claude/`, where earlier pipeline runs leave their worktrees). The
   Researcher works out whether a request is a prompt or a documentation edit, and finds the
   edit.
 - **Nothing to go on** (empty arguments, no approved plan in this conversation, a clean

@@ -19,6 +19,28 @@ tools:
   - ToolSearch
   - GetMcpTools
   - CallMcpTool
+  # Read-only Atlassian operations for research-spec, listed per server name because Claude
+  # Code only grants MCP tools named here. Add your server's names if it isn't listed.
+  - mcp__claude_ai_Atlassian_Rovo__getAccessibleAtlassianResources
+  - mcp__claude_ai_Atlassian_Rovo__getJiraIssue
+  - mcp__claude_ai_Atlassian_Rovo__getJiraIssueRemoteIssueLinks
+  - mcp__claude_ai_Atlassian_Rovo__getConfluencePage
+  - mcp__claude_ai_Atlassian__getAccessibleAtlassianResources
+  - mcp__claude_ai_Atlassian__getJiraIssue
+  - mcp__claude_ai_Atlassian__getJiraIssueRemoteIssueLinks
+  - mcp__claude_ai_Atlassian__getConfluencePage
+  - mcp__atlassian__getAccessibleAtlassianResources
+  - mcp__atlassian__getJiraIssue
+  - mcp__atlassian__getJiraIssueRemoteIssueLinks
+  - mcp__atlassian__getConfluencePage
+  - mcp__plugin_atlassian_atlassian__getAccessibleAtlassianResources
+  - mcp__plugin_atlassian_atlassian__getJiraIssue
+  - mcp__plugin_atlassian_atlassian__getJiraIssueRemoteIssueLinks
+  - mcp__plugin_atlassian_atlassian__getConfluencePage
+  - mcp__jira__getAccessibleAtlassianResources
+  - mcp__jira__getJiraIssue
+  - mcp__jira__getJiraIssueRemoteIssueLinks
+  - mcp__jira__getConfluencePage
   - mcp__microsoft-learn__microsoft_docs_search
   - mcp__microsoft-learn__microsoft_docs_fetch
   - mcp__microsoft-learn__microsoft_code_sample_search

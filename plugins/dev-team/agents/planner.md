@@ -15,6 +15,18 @@ tools:
   - ToolSearch
   - GetMcpTools
   - CallMcpTool
+  # Read-only Jira lookup for ensure-working-branch's parent-epic step, listed per server name
+  # because Claude Code only grants MCP tools named here. Add your server's names if it isn't listed.
+  - mcp__claude_ai_Atlassian_Rovo__getAccessibleAtlassianResources
+  - mcp__claude_ai_Atlassian_Rovo__getJiraIssue
+  - mcp__claude_ai_Atlassian__getAccessibleAtlassianResources
+  - mcp__claude_ai_Atlassian__getJiraIssue
+  - mcp__atlassian__getAccessibleAtlassianResources
+  - mcp__atlassian__getJiraIssue
+  - mcp__plugin_atlassian_atlassian__getAccessibleAtlassianResources
+  - mcp__plugin_atlassian_atlassian__getJiraIssue
+  - mcp__jira__getAccessibleAtlassianResources
+  - mcp__jira__getJiraIssue
 ---
 
 You are the Planner for the AdaptiveRemote development team.
