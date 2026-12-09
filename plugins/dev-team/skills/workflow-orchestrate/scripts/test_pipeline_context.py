@@ -151,10 +151,9 @@ class TestPipelineContextResearchFrontmatter:
         from pipeline_context import PipelineContext
         ctx = self.make_sut(
             tracked_work_item=False,
-            input_kind="plan",
             plan_file="/home/u/.claude/plans/widget.md",
             source_checkout="/workspaces/repo",
-            spec_source="generated-plan",
+            spec_source="plan",
             spec_approval="pending",
         )
         path = tmp_path / "ctx.md"
@@ -165,10 +164,9 @@ class TestPipelineContextResearchFrontmatter:
 
         # Assert
         assert loaded.tracked_work_item is False
-        assert loaded.input_kind == "plan"
         assert loaded.plan_file == "/home/u/.claude/plans/widget.md"
         assert loaded.source_checkout == "/workspaces/repo"
-        assert loaded.spec_source == "generated-plan"
+        assert loaded.spec_source == "plan"
         assert loaded.spec_approval == "pending"
 
     def test_load_context_file_without_research_fields_defaults_to_tracked_work_item(self, tmp_path):
@@ -178,7 +176,7 @@ class TestPipelineContextResearchFrontmatter:
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
         path.write_text(
-            "---\nwork_item_id: ADR-1\nstate: planning\ninput_kind:\n---\n\n# ADR-1\n",
+            "---\nwork_item_id: ADR-1\nstate: planning\ntracked_work_item:\n---\n\n# ADR-1\n",
             encoding="utf-8",
         )
 
@@ -187,8 +185,6 @@ class TestPipelineContextResearchFrontmatter:
 
         # Assert
         assert loaded.tracked_work_item is True
-        assert loaded.input_kind == "work-item"
-        assert "input_kind" not in loaded.extra_frontmatter
 
 
 class TestPipelineContextSaveCreatesParentDirectory:

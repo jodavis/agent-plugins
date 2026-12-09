@@ -34,16 +34,15 @@ class PipelineContext:
     hook_phase: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_trigger: str = field(default="", metadata=FRONTMATTER_FIELD)
     # False when work_item_id is a locally-generated slug rather than a tracker key (an
-    # /implement run started from a Plan Mode plan, a prompt, or a documentation edit).
+    # /implement run with no work item key, e.g. a Plan Mode plan or a request).
     tracked_work_item: bool = field(default=True, metadata=FRONTMATTER_FIELD)
-    # What /implement was given: "work-item", "plan", or "request" (a prompt or a docs edit —
-    # the Researcher tells those two apart itself).
-    input_kind: str = field(default="work-item", metadata=FRONTMATTER_FIELD)
     plan_file: str = field(default="", metadata=FRONTMATTER_FIELD)
     source_checkout: str = field(default="", metadata=FRONTMATTER_FIELD)
-    # How the Researcher obtained spec_path, e.g. "local", "confluence", "generated-prompt".
+    # Where the Researcher found the spec, or what it wrote it from (e.g. "repo", "confluence",
+    # "plan", "request"). Descriptive only, except "plan" (see spec_needs_approval).
     spec_source: str = field(default="", metadata=FRONTMATTER_FIELD)
-    # "" (no approval asked yet), "pending" (waiting on the user), or "approved".
+    # "" (no question outstanding), "pending" (waiting on the user's reply to the Researcher's
+    # question or approval request), or "approved".
     spec_approval: str = field(default="", metadata=FRONTMATTER_FIELD)
     invocation_prompt: str = ""
     project_configuration: str = ""
@@ -85,7 +84,6 @@ class PipelineContext:
             f"hook_phase: {self.hook_phase}",
             f"pending_trigger: {self.pending_trigger}",
             f"tracked_work_item: {'true' if self.tracked_work_item else 'false'}",
-            f"input_kind: {self.input_kind}",
             f"plan_file: {self.plan_file}",
             f"source_checkout: {self.source_checkout}",
             f"spec_source: {self.spec_source}",
@@ -219,7 +217,6 @@ class PipelineContext:
             hook_phase=meta.get("hook_phase", ""),
             pending_trigger=meta.get("pending_trigger", ""),
             tracked_work_item=meta.get("tracked_work_item", "true").strip().lower() != "false",
-            input_kind=meta.get("input_kind", "") or "work-item",
             plan_file=meta.get("plan_file", ""),
             source_checkout=meta.get("source_checkout", ""),
             spec_source=meta.get("spec_source", ""),

@@ -118,7 +118,6 @@ class TestImplementInputs:
         assert result.returncode == 0, result.stderr
         ctx = self._load(context_file)
         assert ctx.tracked_work_item is True
-        assert ctx.input_kind == "work-item"
         assert ctx.plan_file == ""
 
     def test_init_context_file_untracked_plan_records_inputs(self, tmp_path):
@@ -128,7 +127,7 @@ class TestImplementInputs:
 
         result = _run(
             "add-widget-export", context_file, root, home,
-            "--untracked", "--input-kind", "plan",
+            "--untracked",
             "--plan-file", "/plans/widget.md", "--source-checkout", "/src/repo",
             "--invocation-prompt", "/implement",
         )
@@ -136,17 +135,16 @@ class TestImplementInputs:
         assert result.returncode == 0, result.stderr
         ctx = self._load(context_file)
         assert ctx.tracked_work_item is False
-        assert ctx.input_kind == "plan"
         assert ctx.plan_file == "/plans/widget.md"
         assert ctx.source_checkout == "/src/repo"
         assert ctx.invocation_prompt == "/implement"
 
-    def test_init_context_file_unknown_input_kind_fails(self, tmp_path):
+    def test_init_context_file_unknown_option_fails(self, tmp_path):
         root = _repo_root(tmp_path)
         home = _isolated_home(tmp_path)
         context_file = tmp_path / "x.md"
 
-        result = _run("x", context_file, root, home, "--input-kind", "bogus")
+        result = _run("x", context_file, root, home, "--input-kind", "plan")
 
         assert result.returncode != 0
         assert not context_file.exists()

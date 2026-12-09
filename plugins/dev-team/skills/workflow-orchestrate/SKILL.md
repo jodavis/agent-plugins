@@ -8,8 +8,8 @@ description: Only use when instructed.
 
 - `--work-item-id` — the resolved work item identifier (e.g. `PROJ-123` or `Issue-444`)
 - `--workflow` — the pipeline filename stem (e.g. `implement-task-plan`)
-- `--untracked`, `--input-kind <work-item|plan|request>`, `--plan-file <path>` — optional, from
-  `/implement` when it was given something other than a single work item. `--work-item-id` is
+- `--untracked`, `--plan-file <path>` — optional, from `/implement` when it was given no work
+  item key. `--work-item-id` is
   then a natural slug, not a tracker key. Pass them through to `create-context-file`
   unchanged.
 
@@ -52,8 +52,8 @@ task — omit it.
 
 Also pass `--source-checkout <path>`, where `<path>` is `git rev-parse --show-toplevel` run from
 your own working directory: the checkout the user invoked from, before any worktree exists. The
-Researcher reads a user's documentation edits from there. Pass through any `--untracked`,
-`--input-kind`, and `--plan-file` you were given.
+Researcher reads a user's documentation edits from there. Pass through any `--untracked` and
+`--plan-file` you were given.
 
 This is a no-op if the context file already exists (a resumed run) — safe to always run, no
 branching of your own needed.

@@ -2,8 +2,7 @@
 """Initialise the dev-team context file at a given path.
 
 Usage: init-context-file.py <work-item-id> <context-file> [--invocation-prompt <text>]
-           [--untracked] [--input-kind work-item|plan|request] [--plan-file <path>]
-           [--source-checkout <path>]
+           [--untracked] [--plan-file <path>] [--source-checkout <path>]
 
 Creates the file with default frontmatter if it does not already exist, with the
 verbatim invocation prompt (if given) as its first body section and the merged
@@ -17,9 +16,9 @@ a skill that isn't itself the top-level entry point for a user-invoked command â
 skill resolving the context file mid-pipeline, where the invocation prompt was already
 recorded (or deliberately not available) at creation time.
 
-`--untracked`, `--input-kind`, `--plan-file` and `--source-checkout` record what `/implement`
-was given, for the Researcher's `research-spec` skill: `--untracked` marks `<work-item-id>` as a
-locally-generated slug rather than a tracker key, and the rest say where the input lives. Like
+`--untracked`, `--plan-file` and `--source-checkout` record what `/implement` was given, for the
+Researcher's `research-spec` skill: `--untracked` marks `<work-item-id>` as a locally-generated
+slug rather than a tracker key, and the rest say where the input lives. Like
 `--invocation-prompt`, they only take effect when the file is created.
 
 The Project Configuration section uses the same `<!-- section:Project Configuration -->`
@@ -42,9 +41,6 @@ sys.path.insert(0, str(_MERGE_CONFIG_SCRIPTS_DIR))
 from merge_config import YamlParseError, build_merged_config  # noqa: E402
 
 
-INPUT_KINDS = ("work-item", "plan", "request")
-
-
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="init-context-file.py")
     parser.add_argument("work_item_id", metavar="work-item-id")
@@ -54,7 +50,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--untracked", action="store_true",
         help="work-item-id is a locally-generated slug, not a tracker key",
     )
-    parser.add_argument("--input-kind", choices=INPUT_KINDS, default="work-item")
     parser.add_argument("--plan-file", default="")
     parser.add_argument("--source-checkout", default="")
     return parser.parse_args(argv)
@@ -80,7 +75,6 @@ def main() -> None:
         work_item_id=args.work_item_id,
         timestamp=timestamp,
         tracked_work_item="false" if args.untracked else "true",
-        input_kind=args.input_kind,
         plan_file=args.plan_file,
         source_checkout=args.source_checkout,
     )

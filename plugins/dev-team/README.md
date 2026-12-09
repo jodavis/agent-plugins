@@ -6,11 +6,12 @@ conventions, tools, and workflows.
 
 ## What `/implement` accepts
 
-`/implement` takes a work item key (spec in the repo, on Confluence, or nowhere yet), `up to
-<key>` or a list of keys, a Plan Mode plan, a plain description of the change, or documentation
-edits to make the code match. The pipeline's first state, `researching`, has the Researcher find
-or write the spec. It pauses for your approval when it wrote the spec from a prompt, a
-documentation edit, or a spec-less work item. See `_doc_ImplementInputs.md` at the repo root.
+`/implement` takes a work item key, `up to <key>`, a list of keys, or a description of what to
+build in your own words. That can be a Plan Mode plan you just approved, a feature, documentation
+you edited, a link, or a spec's name. The pipeline's first state, `researching`, has the
+Researcher find or write the spec, and ask you when it can't tell what you want. It pauses for
+your approval of any spec it wrote, except one written from an approved plan. See
+`_doc_ImplementInputs.md` at the repo root.
 
 ## Project-specific skills
 

@@ -16,7 +16,6 @@ review_cycle_count: 0
 troubleshooter_input:
 pending_agent:
 tracked_work_item: {tracked_work_item}
-input_kind: {input_kind}
 plan_file: {plan_file}
 source_checkout: {source_checkout}
 spec_source:

@@ -28,7 +28,13 @@ If `spec_path` is empty or the file doesn't exist, stop and report:
 
 Read the spec file. Locate the section that references the `work-item-id` — typically a heading or checkbox item that includes the key. Extract all content from that heading until the next heading at the same level or end of file.
 
-If no section is found, stop and report:
+If no section references the `work-item-id`, check whether the spec covers this work as a whole.
+That's the case when it was written for this one run (the Researcher's specs have no work item
+IDs) or describes a single piece of work, and none of its task headings carry another work item
+key. If so, the whole spec is the task context: use all of it, including its top-level
+`## Exit criteria`, or every task's criteria if it has a `## Tasks` section.
+
+Otherwise, stop and report:
 
 > Task key `<work-item-id>` was not found in `<spec-file>`. Verify the key and spec path are correct.
 

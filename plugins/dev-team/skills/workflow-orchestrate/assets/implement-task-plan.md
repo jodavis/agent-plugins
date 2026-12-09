@@ -2,8 +2,8 @@
 stateDiagram-v2
     [*] --> init
     init --> researching : setup_done
-    researching --> planning : spec_ready
-    researching --> failed : research_failed
+    researching --> preparing_workspace : spec_ready
+    preparing_workspace --> planning : workspace_ready
     planning --> building : ready
     building --> refactoring : build_done
     refactoring --> validating : refactor_done
@@ -23,15 +23,18 @@ stateDiagram-v2
     failed --> [*]
 ```
 
-The `researching` state is where the pipeline gets its spec. The Researcher (`research-spec`)
-takes whatever `/implement` was given and either finds an existing spec (a repo-local file, or a
-Confluence page it mirrors locally) or writes one: from a Plan Mode plan, a plain prompt, a
-documentation edit, or a work item that has no spec anywhere. It records the result in the
-`Spec Research` section and `ResearchStep` copies its path to `spec_path`, which every later step
-reads. Specs written from a prompt, a documentation edit, or a spec-less work item pause for the
-user's approval (an `ask_user` action) before `spec_ready`; feedback instead of approval sends the
-Researcher round again to revise the spec. `research_failed` (nothing usable to build a spec
-from) ends the pipeline. See `_doc_ImplementInputs.md` at the repo root.
+The `researching` state is where the pipeline gets its spec, before the working branch exists.
+The Researcher (`research-spec`) works out what the user asked for and either finds an existing
+spec (in the context file, the spec folder, or wherever the work item points, mirroring an online
+page locally) or writes one by following the user's instructions. It records the result in the
+`Spec Research` section, and `ResearchStep` copies its path to `spec_path`, which every later step
+reads. The step only finishes once there's a spec. If the Researcher has nothing to work from, it
+asks the user (an `ask_user` action). A spec it wrote itself also pauses for approval, unless it
+came from an approved Plan Mode plan; feedback sends the Researcher round again.
+
+`preparing_workspace` then creates the working branch from what research recorded and commits
+anything the Researcher staged (a generated spec, the user's documentation edits). See
+`_doc_ImplementInputs.md` at the repo root.
 
 The `readiness_check` state runs three tasks in parallel before making its decision:
 
