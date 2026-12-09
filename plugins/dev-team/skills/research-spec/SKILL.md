@@ -150,3 +150,6 @@ line, as the last line:
   `## Tasks` section). More than one makes `ResearchStep` suggest splitting the work before
   `/implement` builds it.
 - Omit fields that don't apply.
+
+Then return `successful`. Your reply to the orchestrator carries nothing else: the summary and
+JSON reach `ResearchStep` only through the deliverable.

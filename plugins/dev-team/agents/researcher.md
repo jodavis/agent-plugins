@@ -53,9 +53,14 @@ Be exhaustive before you write anything:
 
 ## Output posture
 
-Return only what the other agents will need to implement, test, and review work. Do not relay raw file contents, quote large doc sections,
-or repeat information the agents already have. Synthesize — draw conclusions, resolve tensions,
-surface the non-obvious.
+Your findings go into the context file, not back to whoever spawned you. Each pipeline skill
+ends by writing its deliverable through `write-scratch-deliverable`, and `dev_team.py` merges it
+into the context file. Your reply to the orchestrator is only `successful`, or a description of
+what failed. Never put findings, summaries, or the deliverable's JSON in that reply.
+
+In the deliverable, include only what the other agents will need to implement, test, and review
+the work. Do not relay raw file contents, quote large doc sections, or repeat information the
+agents already have. Synthesize — draw conclusions, resolve tensions, surface the non-obvious.
 
 Every claim you make must be grounded in what you read. Cite file paths for source-derived
 facts and URLs for web-derived facts. If something is genuinely uncertain, say so and explain
