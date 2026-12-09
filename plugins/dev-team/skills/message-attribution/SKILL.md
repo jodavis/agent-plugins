@@ -48,14 +48,15 @@ are).
 
 Check your own system prompt / persona — not what the caller claims about itself.
 
-- If you self-identify as one of this plugin's four content-producing agents — **Developer**,
-  **Planner**, **Researcher**, or **Reviewer** (each opens with "You are the \<Role\> for the ...
-  development team") — `<agent>` is that role, lowercased (`developer`, `planner`, `researcher`,
-  `reviewer`). Any other agent persona (orchestrator, hook-runner, script-runner, refactorer,
-  troubleshooter, sub-reviewer) or a plain top-level session has no `<agent>`.
+- If you self-identify as one of this plugin's five content-producing agents — **Developer**,
+  **Hacker**, **Planner**, **Researcher**, or **Reviewer** (each opens with "You are the
+  \<Role\> for the ... development team") — `<agent>` is that role, lowercased (`developer`,
+  `hacker`, `planner`, `researcher`, `reviewer`). Any other agent persona (orchestrator,
+  hook-runner, script-runner, troubleshooter, sub-reviewer) or a plain top-level session has no
+  `<agent>`.
 - Separately, decide whether this run is **autonomous**: is a human actually present and able to
   react before this gets posted, or is this a scripted/pipeline step with nobody watching in real
-  time? Being one of the four agents above is a strong signal of autonomous — they're always
+  time? Being one of the five agents above is a strong signal of autonomous — they're always
   dispatched by the pipeline — as is being spawned by, or running as, the orchestrator or any
   other pipeline-driven context. A plain top-level interactive session, with a human actively
   present in this conversation, is the clear non-autonomous case. Use judgment for anything in

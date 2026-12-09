@@ -602,8 +602,8 @@ class BuildStep(Step):
             return []
         return [{
             "action": "spawn_agent",
-            "message": "Task brief is ready. Developer is now building.",
-            "agent": "dev-team:developer",
+            "message": "Task brief is ready. Hacker is now building.",
+            "agent": "dev-team:hacker",
             "skill": "implement-task",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
@@ -644,8 +644,8 @@ class RefactorStep(Step):
             read_sections.append(f"Fix {i}")
         return [{
             "action": "spawn_agent",
-            "message": "Code is working. Refactorer is applying design and coding conventions.",
-            "agent": "dev-team:refactorer",
+            "message": "Code is working. Developer is applying design and coding conventions.",
+            "agent": "dev-team:developer",
             "skill": "refactor-task",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
@@ -761,8 +761,8 @@ class CreatePrStep(Step):
             read_sections.append("Refactor Summary")
         return [{
             "action": "spawn_agent",
-            "message": "Implementation complete. Developer is creating a pull request.",
-            "agent": "dev-team:developer",
+            "message": "Implementation complete. Hacker is creating a pull request.",
+            "agent": "dev-team:hacker",
             "skill": "create-pr-from-context",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),

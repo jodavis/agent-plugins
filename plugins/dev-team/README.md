@@ -1,6 +1,6 @@
 # dev-team plugin
 
-The dev-team plugin provides a pipeline of agents — planner, researcher, developer, and
+The dev-team plugin provides a pipeline of agents — planner, researcher, hacker, developer, and
 reviewer — for implementing work items. It is designed to work across projects with different
 conventions, tools, and workflows.
 

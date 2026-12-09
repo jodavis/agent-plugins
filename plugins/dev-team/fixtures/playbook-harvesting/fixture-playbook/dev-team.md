@@ -13,9 +13,9 @@ Optional annotations for dev-team consumption. Ignored by anyone reading `SKILL.
 
 | Playbook step | Pipeline stage |
 |---|---|
-| 1. Stamp from the template | Researcher-authored task brief, executed by Developer |
-| 2. Strip and replace | Developer |
-| 3. Validate configuration | Developer, checked again at the readiness check |
+| 1. Stamp from the template | Researcher-authored task brief, executed by Hacker |
+| 2. Strip and replace | Hacker |
+| 3. Validate configuration | Hacker, checked again at the readiness check |
 
 ## TDD hints
 

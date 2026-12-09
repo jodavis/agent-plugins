@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are reading the workflow context file to find what the Developer just built, redesigning and
+You are reading the workflow context file to find what the Hacker just built, redesigning and
 convention-fixing that diff without changing its externally observable behavior, confirming every
 original test case is still covered, and committing the result locally to the repo.
 
@@ -18,7 +18,7 @@ working branch is set up.
 Then read the context file directly and extract the `<!-- section:Implementation Summary -->`
 section, plus any `<!-- section:Fix N -->` sections (same sentinel-extraction technique
 `read-task-brief` uses for the brief) — these give the **files created or modified**, the
-**unit tests**, and the **E2E scenarios** the Developer already produced. This is the coverage
+**unit tests**, and the **E2E scenarios** the Hacker already produced. This is the coverage
 baseline step 4 below checks against; there is no need to diff git history to reconstruct it, it's
 already written down.
 
@@ -38,7 +38,7 @@ Read every file step 1 listed. For each one:
 - Apply this project's coding conventions (naming, structure, style) from step 2.
 - Where the structure is weak — a missing interface boundary, duplicated logic, a component
   reaching across a concern it shouldn't — restructure it. You have free rein over anything the
-  Developer created or changed for this task.
+  Hacker created or changed for this task.
 - Rewrite or retarget tests wherever that's the better design, including moving a test from
   exercising internals onto a newly-designed interface. Reconcile test names to this project's
   documented naming convention here (`developer-standards` takes precedence over
@@ -83,7 +83,7 @@ Compose a refactor summary as structured prose:
 Each file by path with a one-line description of what changed.
 
 **What was redesigned, and why**
-The design problem in the Developer's version and how this change addresses it. Omit this
+The design problem in the Hacker's version and how this change addresses it. Omit this
 section if the pass was pure style/convention with no structural change.
 
 **Tests rewritten or retargeted**
