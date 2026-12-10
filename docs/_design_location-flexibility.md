@@ -68,13 +68,15 @@ it's a distinct case from FR-13 (discovering a location from a work-item-id when
 known) — a document either arrives with a known location, or its location is discoverable from its
 work-item-id; there's no third case where neither is true and it still resolves.
 
-Concretely, the existing `spec-finding` state (`FindSpecStep` in `dev_team.py`) — which already
-runs immediately before `planning` in the `/implement` pipeline (`workflow-orchestrate`), and
-today inline-resolves `spec_path` via grep with no agent dispatch — is the pipeline's own
-resolve-and-mirror step: inline for a repo-local path (plain grep, no agent, no tool grant
-needed), or a dispatch to a narrowly-scoped agent holding just the location-adapter tools
-(Confluence MCP, etc.) for a Confluence-kind result — see below for why this dispatch exists only
-here and not in the interactive commands. Every downstream step (`planning`, `implement`,
+Concretely, the `/implement` pipeline's `researching` state (`ResearchStep` in `dev_team.py`,
+running the Researcher's `research-spec` skill before the working branch even exists) is the
+pipeline's own resolve-and-mirror step. It replaced the never-wired `spec-finding` state
+(`FindSpecStep`). It dispatches the `dev-team:researcher` agent, which inherits every tool and
+connection in the session (Confluence MCP, etc.), for every task. That agent finds a spec in the
+repo, follows a description marker or linked document to a filesystem path or online page
+(copying it locally), and also writes a spec when there isn't one — see
+`_doc_ImplementInputs.md`. See below for why this dispatch exists
+only here and not in the interactive commands. Every downstream step (`planning`, `implement`,
 `review`, ...) reads the resolved path and needs
 no location-adapter tool grants at all — this is the whole reason the step exists as its own seam
 rather than being inlined into every consumer.
@@ -212,7 +214,7 @@ Brought forward from the Proposal, with a concrete observability plan for each:
 | ID | Priority | I... |
 |---|---|---|
 | FR-8 | Must | read a task's document from a local path already resolved by an earlier pipeline step, with no need to know what kind of location it came from |
-| FR-9 | Must | am never granted a location-adapter MCP tool (e.g. Confluence) just because a task's document might be hosted externally — only the resolve-and-mirror step's own agent holds it |
+| FR-9 | Must | am never granted a location-adapter MCP tool (e.g. Confluence) just because a task's document might be hosted externally — only the resolve-and-mirror step's own agent holds it. *Amended:* that agent is the existing `dev-team:researcher`, which inherits every tool and connection in the session, rather than a new narrowly-scoped one. The Researcher's other pipeline duty (`researcher-validate` during `readiness_check`) therefore also runs with them. The Planner, Hacker, Developer, and Reviewer still never get them: the Researcher records everything they need in the context file. |
 | FR-13 | Must | can discover a non-repo-local document's location on first resolve purely from the work-item-id, by reading the work item's description marker — no grep, no guessing |
 
 ### As any user...
@@ -305,10 +307,11 @@ can already be reviewed by hand (as this very design conversation did).
       kind.
 - [ ] `write-proposal`/`write-detailed-design`/`write-dev-spec` can create a new Confluence page
       directly as the save location.
-- [ ] `spec-finding` generalizes into the resolve-and-mirror step for the `/implement` pipeline:
-      repo-local paths stay inline; a Confluence-kind location dispatches to a narrowly-scoped
-      agent that fetches and mirrors the page locally, then writes the resolved path back to the
-      context file. No pipeline agent other than this one is ever granted Confluence MCP tools.
+- [x] `spec-finding` generalizes into the resolve-and-mirror step for the `/implement` pipeline —
+      delivered as the `researching` state (`research-spec`, see `_doc_ImplementInputs.md`): the
+      Researcher copies a Confluence page locally, then the step writes the resolved path to the
+      context file. No pipeline agent other than the Researcher has Confluence MCP tools (FR-9,
+      amended).
 - [ ] `write-proposal`/`write-detailed-design`/`write-dev-spec`/`document-discussion`, run
       interactively, can fetch/mirror/write back a Confluence document given an already-known or
       marker-discovered location directly and inline — no dispatch step,

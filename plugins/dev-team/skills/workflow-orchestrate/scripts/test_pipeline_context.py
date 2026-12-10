@@ -141,6 +141,52 @@ class TestPipelineContextSaveLoadRoundTrip:
 # save() side effects: parent directory creation, last_updated bump, heading
 # ---------------------------------------------------------------------------
 
+class TestPipelineContextResearchFrontmatter:
+    def make_sut(self, **kwargs):
+        from pipeline_context import PipelineContext
+        return PipelineContext(work_item_id="add-widget-export", **kwargs)
+
+    def test_save_then_load_roundtrips_research_frontmatter_fields(self, tmp_path):
+        # Arrange
+        from pipeline_context import PipelineContext
+        ctx = self.make_sut(
+            tracked_work_item=False,
+            plan_file="/home/u/.claude/plans/widget.md",
+            source_checkout="/workspaces/repo",
+            spec_source="plan",
+            spec_approval="pending",
+        )
+        path = tmp_path / "ctx.md"
+
+        # Act
+        ctx.save(path)
+        loaded = PipelineContext.load(path)
+
+        # Assert
+        assert loaded.tracked_work_item is False
+        assert loaded.plan_file == "/home/u/.claude/plans/widget.md"
+        assert loaded.source_checkout == "/workspaces/repo"
+        assert loaded.spec_source == "plan"
+        assert loaded.spec_approval == "pending"
+
+    def test_load_context_file_without_research_fields_defaults_to_tracked_work_item(self, tmp_path):
+        """Context files written before the researching state existed (and by
+        init-context-file.py's template with blank values) keep today's behavior."""
+        # Arrange
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        path.write_text(
+            "---\nwork_item_id: ADR-1\nstate: planning\ntracked_work_item:\n---\n\n# ADR-1\n",
+            encoding="utf-8",
+        )
+
+        # Act
+        loaded = PipelineContext.load(path)
+
+        # Assert
+        assert loaded.tracked_work_item is True
+
+
 class TestPipelineContextSaveCreatesParentDirectory:
     def make_sut(self, **kwargs):
         from pipeline_context import PipelineContext
@@ -273,6 +319,9 @@ class TestPipelineContextBodySections:
             pytest.param("readiness_check_build_result", "Build passed on readiness-check attempt 2.", id="readiness_check_build_result"),
             pytest.param("validate_result", "All exit criteria satisfied.", id="validate_result"),
             pytest.param("refactor_summary", "Renamed types to match naming convention.", id="refactor_summary"),
+            pytest.param("spec_research", 'Found it.\n{"status": "located"}', id="spec_research"),
+            pytest.param("spec_feedback", "### Feedback round 1\n\nAdd a test.", id="spec_feedback"),
+            pytest.param("user_input", "Approve, line one.\nLine two.", id="user_input"),
         ],
     )
     def test_save_then_load_roundtrips_body_section(self, tmp_path, field_name, value):

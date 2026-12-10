@@ -44,11 +44,13 @@ worktree at this point means it isn't the fresh one this task expects.
 ### 2 — Check the context file for already-known values
 
 Use the `use-context-file` skill with the `work-item-id` to locate and read the context file.
-Note any of these frontmatter fields that are already set: `working_branch`, `spec_path`,
-`parent_work_item`. Skip the corresponding step below for each one found, and use the recorded
-value instead of recomputing it. A pre-populated `base_branch` is never treated as a skip signal
-here — step 4 always recomputes the base branch regardless of any `base_branch` already on the
-context file.
+Read these frontmatter fields: `working_branch`, `spec_path`, `parent_work_item`, and
+`tracked_work_item`. `tracked_work_item: false` means `<work-item-id>` is a slug `/implement`
+generated for a run with no work item, not a tracker key. **Never search for a spec or query a
+tracker here.** In the `/implement` pipeline the Researcher (`research-spec`) has already
+recorded `spec_path`, plus `parent_work_item` when the work belongs to an epic. Use those values.
+A pre-populated `base_branch` is never treated as a skip signal here — step 4 always recomputes
+the base branch regardless of any `base_branch` already on the context file.
 
 Also read `git-repo` and `documentation` from the same context file's
 `<!-- section:Project Configuration -->` section.
@@ -64,38 +66,28 @@ Skip this step if `working_branch` was already known from step 2.
 
 Take `git-repo.working-branches.task`, substituting `<user-alias>` with `git-repo.user-alias`,
 `<task-work-item-id>` with the work-item-id, and `<slug>` (if present in the template) with a
-short kebab-case slug of the task. Call the result `<working-branch>`. Write it to the context
+short kebab-case slug of the task. When `tracked_work_item` is `false`, the work-item-id already
+is that slug: drop `<slug>` and the separator in front of it rather than repeating it (e.g.
+`dev/claude/<task-work-item-id>-<slug>` becomes `dev/claude/add-csv-export`). Call the result
+`<working-branch>`. Write it to the context
 file's `working_branch` field via `use-context-file`.
 
 ### 4 — Determine the base branch
 
-#### 4a — Search the repo for a spec file
+**Untracked run (`tracked_work_item: false`):** there's no work item, epic, or stack to base
+on. Use the repository's default branch, `git symbolic-ref --short refs/remotes/origin/HEAD`
+with the `origin/` prefix stripped (falling back to `main`). Write it to `base_branch` via
+`use-context-file`, skip 4a–4f, and go to step 5.
 
-Skip this lookup if `spec_path` was already known from step 2. Substitute `<work-item-id>` into
-`documentation.dev-specs.search` and run it. If it returns a spec file, read it and write its path
-to the context file's `spec_path` field via `use-context-file`.
+#### 4a — Parent feature-work-item
 
-Then, unless `parent_work_item` was already known from step 2, look in the spec for the parent
-feature-work-item: a heading or field naming it, e.g. a heading shaped `<type> <key>` where
-`<type>` is `work-tracking.<provider>.feature-work-item.type` (e.g. `Epic` for a Jira project),
-or a field labelled `Parent:`. Extract the key (pattern `[A-Z]+-\d+`). That key is the parent
-feature-work-item ID.
-
-#### 4c — Query the tracker if no parent feature-work-item ID found
-
-Skip if `parent_work_item` was already known from step 2. If no parent feature-work-item ID was
-found in step 4a and `work-item-type` is `jira`: use the `getJiraIssue` operation from
-`work-with-Jira-tasks` with the `work-item-id`. Look for a `parent` or `epic` field on the returned issue and extract its key
-(e.g. `ADR-200`). That key is the parent feature-work-item ID. If the issue has no parent, or the
-parent is not an issue key, continue with no parent feature-work-item ID.
-
-If a parent feature-work-item ID was found in step 4a or 4c, write it to the context file's
-`parent_work_item` field via `use-context-file`.
+The parent feature-work-item ID is `parent_work_item` from step 2. If it's empty, this task isn't
+known to belong to an epic: go to 4f.
 
 #### 4d — Find the epic's spec branch
 
-Skip this sub-step and go straight to 4f if no parent feature-work-item ID is known at all
-(neither 4a nor 4c found one) — there is no epic to look for a spec branch under.
+Skip this sub-step and go straight to 4f if no parent feature-work-item ID is known (4a) — there
+is no epic to look for a spec branch under.
 
 The epic's spec branch is named like a task branch, not a special "feature" one — see
 `write-dev-spec`'s own step 1.5 for why. Otherwise:
@@ -124,14 +116,17 @@ Once `<feature-branch>` is known, write it to the context file's `base_branch` f
 Skip this sub-step if 4d fell through to 4f (no epic known) — go straight to 4f for the base
 branch.
 
-Also skip this sub-step if `spec_path` is not known at this point (4a found no local spec file,
-and the parent feature-work-item ID was discovered only via 4c's Jira fallback). Without a spec
-document there is no validated stack order to compute from — treat `<feature-branch>` itself as
-this task's base (already written to `base_branch` in 4d) and go straight to step 5.
+The epic's task order comes from its spec, which lives on `<feature-branch>` rather than in your
+current checkout. If `spec_path` is repo-relative, read it from there into a temporary file:
+`git show origin/<feature-branch>:<spec_path> > <tmp>/<basename>`. If `spec_path` is absolute
+(a local copy of an online spec), use it directly. Call the result `<found-spec>`. If there's no
+spec to read (`spec_path` is empty, or the file isn't on `<feature-branch>`), there's no
+validated stack order to compute from. Treat `<feature-branch>` itself as this task's base
+(already written to `base_branch` in 4d) and go straight to step 5.
 
 Otherwise:
 
-1. Run `python3 "<skill-dir>/scripts/stack_registration.py" anchor "<work-item-id>" "<spec_path>"`
+1. Run `python3 "<skill-dir>/scripts/stack_registration.py" anchor "<work-item-id>" "<found-spec>"`
    via `Bash`. It prints `{"anchor_task": <task-id-or-null>}` as JSON on success — the one
    declared dependency of this task whose own branch this task should be based on, chosen as
    whichever sorts latest in the epic's document order when this task has more than one declared
@@ -155,7 +150,7 @@ something the pipeline triggers on its own.
 
 #### 4f — Fallback when no epic is known
 
-Reached only when no parent feature-work-item ID could be found at all (neither 4a nor 4c). This
+Reached only when no parent feature-work-item ID is known (4a). This
 task isn't part of a tracked epic/stack:
 - `work-item-type` is `jira`: stop and report an error — a feature-work-item branch is required
   for Jira-tracked task-work-items.

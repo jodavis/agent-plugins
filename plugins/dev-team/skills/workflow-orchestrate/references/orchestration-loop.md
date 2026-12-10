@@ -48,13 +48,14 @@ yourself after producing one — wait to be resumed.
   `done: pipeline failed: <reason, plus the #209 external-dependency note if present> — no further
   turns`. No resumption is expected after this.
 - **Anything else** — a question that needs a human answer (the troubleshooter returned
-  `needs_user_input`: report the problem, its exact question, and any options it suggested), or an
+  `needs_user_input`: report the problem, its exact question, and any options it suggested; or
+  step 1c found an `ask_user` descriptor: report its `question` verbatim), or an
   unexpected-termination report (see above). Return as much detail as the situation warrants, not
   a one-liner; end a question with the question itself. A resumption message that is *not*
   literally `continue` is the human's raw answer to the question you most recently asked — apply
-  it per "Running the troubleshooter agent" below, which resumes whichever sub-step asked it, and
-  end this turn again per one of these three shapes once that sub-step (and step 1b/1c after it)
-  has run.
+  it per "Running the troubleshooter agent" below, which resumes whichever sub-step asked it, or
+  per "Answering an `ask_user` question" below if that's what you last asked. End this turn again
+  per one of these three shapes once that sub-step (and step 1b/1c after it) has run.
 
 ## Steps
 
@@ -98,46 +99,33 @@ If this reports nothing (a non-zero exit), stop immediately and report to the us
 `python3` is required but was not found on this system, rather than proceeding and failing on
 the first script invocation with a less obvious "command not found" error.
 
-#### 0c — Create the working branch and anchor this worktree against auto-cleanup
+#### 0c — Anchor this worktree against auto-cleanup
 
-Without this step, your very first turn would end having made zero changes to this worktree's
-tracked files — step 1a has nothing to dispatch yet (nothing was previewed by a "previous" turn),
-and step 1b's `dev_team.py` call only reads the repo and writes to the context file, which lives
-outside this worktree entirely. An isolated `Agent` worktree that looks unchanged when its turn
-ends gets auto-cleaned as if the agent were finished — fatal here, since you are not finished,
-only paused awaiting resumption (see #335).
+Without this step, your very first turn would end having made zero changes to this worktree —
+step 1a has nothing to dispatch yet (nothing was previewed by a "previous" turn), and step 1b's
+`dev_team.py` call only reads the repo and writes to the context file, which lives outside this
+worktree entirely. An isolated `Agent` worktree that looks unchanged when its turn ends gets
+auto-cleaned as if the agent were finished — fatal here, since you are not finished, only paused
+awaiting resumption (see #335).
 
-First, create the branch. Spawn the planner directly — not through `workflow-worker`, since this
-isn't one of `dev_team.py`'s own step-machine actions and `ensure-working-branch` reports
-success/failure exactly the way a direct spawn expects, with no `--write-section` to mediate:
-
-```
-Agent(
-  subagent_type="dev-team:planner",
-  prompt="Invoke the `ensure-working-branch` skill with the work-item-id <work-item-id>."
-)
-```
-
-If the result is anything other than `successful`, run the troubleshooter agent (see "Running
-the troubleshooter agent" below) with `problem: <the exact failure text ensure-working-branch
-reported>`. Its `"continue"` outcome means retry this same 0c spawn.
-
-**The branch checkout alone does not prevent the auto-cleanup — confirmed empirically (#335):
-only a real commit does, and only an uncommitted one risks tripping `ensure-working-branch`'s own
-"worktree must be clean" staleness check on a later retry.** An empty commit satisfies both
-constraints at once — it advances `HEAD` (which is what the cleanup check actually keys off, not
-working-tree dirtiness alone) while leaving the tree itself identical, so it can never be mistaken
-for real uncommitted work by any later check. Make one, but only if this branch doesn't already
-have one (across a session restart, `ensure-working-branch`'s own idempotency means you may reach
-this point again on an already-anchored branch):
+The working branch doesn't exist yet. The pipeline's own `preparing_workspace` state creates it
+after the Researcher has found the spec. So anchor the branch this worktree started on. **Only a
+real commit prevents the auto-cleanup (confirmed empirically, #335)**, and an empty one does it
+without leaving anything uncommitted for a later "worktree must be clean" check to trip on. It
+advances `HEAD`, which is what the cleanup check keys off, while leaving the tree itself
+identical. Make one, unless this branch already has one (across a session restart you may reach
+this point again):
 
 ```bash
 git log --format=%s | grep -qF "<work-item-id>: anchor working branch" || \
   git commit --allow-empty -m "<work-item-id>: anchor working branch so an idle isolated worktree isn't auto-cleaned before real work begins (#335)"
 ```
 
-Once this succeeds, continue to step 1 — and note it in this turn's eventual `done:` line (see
-"Ending a turn" above): this is "what 0c just created" on your very first turn, since step 1a
+If this fails, run the troubleshooter agent (see "Running the troubleshooter agent" below) with
+`problem: <the exact git error>`. Its `"continue"` outcome means retry this same commit.
+
+Once this succeeds, continue to step 1, and note it in this turn's eventual `done:` line (see
+"Ending a turn" above). This is "what 0c just created" on your very first turn, since step 1a
 had nothing of its own to dispatch yet.
 
 ### 1 — One unit of work
@@ -246,6 +234,13 @@ Let `descriptors` be the parsed JSON array. The array always has at least one it
 Run the troubleshooter agent (see below) with `problem: <descriptors[0].trigger`. Its
 `"continue"` outcome means retry step 1b.
 
+**If `descriptors` is a single-item array and `descriptors[0].action == "ask_user"`:**
+
+The step machine needs a decision from the user, e.g. approving a spec the Researcher generated.
+Don't answer it yourself, and don't involve the troubleshooter. End this turn with the "anything
+else" shape: `descriptors[0].question`, verbatim, as the whole response. When resumed, follow
+"Answering an `ask_user` question" below.
+
 **All other lists (multiple items, a single `spawn_agent`/`run_script`/`hooks` item):**
 
 This is a real batch of work the step machine wants dispatched — but not this turn. If the
@@ -262,6 +257,27 @@ proceed — this is an unknown condition. Run the troubleshooter agent (see belo
 `"continue"` outcome means retry step 1b. Only if the troubleshooter itself returns
 `"terminate"` do you fall back to ending this turn with the "anything else" shape above, in full
 detail: the raw `descriptors` JSON, what shape you expected, and why it didn't match.
+
+## Answering an `ask_user` question
+
+The resumption message is the human's raw answer. Hand it to the step machine through the same
+pending-deliverable mechanism workers use. `dev_team.py` merges it into the context file's `User
+Input` section on its next run, and the step that asked reads it there:
+
+```bash
+python3 -c "
+from pathlib import Path; import sys
+pending = Path('<context_file>').parent / '.pending'
+pending.mkdir(parents=True, exist_ok=True)
+(pending / '<work-item-id>__User_Input.md').write_text(sys.stdin.read().strip() + '\n', encoding='utf-8')
+" <<'ANSWER_HEREDOC'
+<user_answer>
+ANSWER_HEREDOC
+```
+
+Then run step 1b and continue through 1c as usual. This applies even if the answer is literally
+`continue`: an answer to an `ask_user` question is always written out, never treated as a
+dispatch instruction.
 
 ## Running the troubleshooter agent
 

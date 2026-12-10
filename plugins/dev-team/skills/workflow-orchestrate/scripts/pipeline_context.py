@@ -33,6 +33,17 @@ class PipelineContext:
     pending_agent: str = field(default="", metadata=FRONTMATTER_FIELD)
     hook_phase: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_trigger: str = field(default="", metadata=FRONTMATTER_FIELD)
+    # False when work_item_id is a locally-generated slug rather than a tracker key (an
+    # /implement run with no work item key, e.g. a Plan Mode plan or a request).
+    tracked_work_item: bool = field(default=True, metadata=FRONTMATTER_FIELD)
+    plan_file: str = field(default="", metadata=FRONTMATTER_FIELD)
+    source_checkout: str = field(default="", metadata=FRONTMATTER_FIELD)
+    # Where the Researcher found the spec, or what it wrote it from (e.g. "repo", "confluence",
+    # "plan", "request"). Descriptive only, except "plan" (see spec_needs_approval).
+    spec_source: str = field(default="", metadata=FRONTMATTER_FIELD)
+    # "" (no question outstanding), "pending" (waiting on the user's reply to the Researcher's
+    # question or approval request), or "approved".
+    spec_approval: str = field(default="", metadata=FRONTMATTER_FIELD)
     invocation_prompt: str = ""
     project_configuration: str = ""
     started: datetime.datetime = field(default_factory=datetime.datetime.now, metadata=FRONTMATTER_FIELD)
@@ -48,6 +59,9 @@ class PipelineContext:
     readiness_check_build_result: str = ""
     validate_result: str = ""
     refactor_summary: str = ""
+    spec_research: str = ""
+    spec_feedback: str = ""
+    user_input: str = ""
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()
@@ -69,6 +83,11 @@ class PipelineContext:
             f"pending_agent: {self.pending_agent}",
             f"hook_phase: {self.hook_phase}",
             f"pending_trigger: {self.pending_trigger}",
+            f"tracked_work_item: {'true' if self.tracked_work_item else 'false'}",
+            f"plan_file: {self.plan_file}",
+            f"source_checkout: {self.source_checkout}",
+            f"spec_source: {self.spec_source}",
+            f"spec_approval: {self.spec_approval}",
             f"started: {self.started.isoformat()}",
             f"last_updated: {self.last_updated.isoformat()}",
         ]
@@ -91,6 +110,15 @@ class PipelineContext:
 
         if self.project_configuration:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
+
+        if self.spec_research:
+            lines += ["<!-- section:Spec Research -->", "", self.spec_research.strip(), ""]
+
+        if self.spec_feedback:
+            lines += ["<!-- section:Spec Feedback -->", "", self.spec_feedback.strip(), ""]
+
+        if self.user_input:
+            lines += ["<!-- section:User Input -->", "", self.user_input.strip(), ""]
 
         if self.workspace_setup:
             lines += ["<!-- section:Workspace Setup -->", "", self.workspace_setup.strip(), ""]
@@ -188,6 +216,11 @@ class PipelineContext:
             pending_agent=meta.get("pending_agent", ""),
             hook_phase=meta.get("hook_phase", ""),
             pending_trigger=meta.get("pending_trigger", ""),
+            tracked_work_item=meta.get("tracked_work_item", "true").strip().lower() != "false",
+            plan_file=meta.get("plan_file", ""),
+            source_checkout=meta.get("source_checkout", ""),
+            spec_source=meta.get("spec_source", ""),
+            spec_approval=meta.get("spec_approval", ""),
         )
 
         try:
@@ -210,6 +243,9 @@ class PipelineContext:
         ctx.readiness_check_build_result = sections.get("Readiness Check Build Result", "")
         ctx.validate_result = sections.get("Validate Result", "")
         ctx.refactor_summary = sections.get("Refactor Summary", "")
+        ctx.spec_research = sections.get("Spec Research", "")
+        ctx.spec_feedback = sections.get("Spec Feedback", "")
+        ctx.user_input = sections.get("User Input", "")
         if "Implementation Summary" in sections:
             ctx.work_summaries = [sections["Implementation Summary"]]
             i = 1

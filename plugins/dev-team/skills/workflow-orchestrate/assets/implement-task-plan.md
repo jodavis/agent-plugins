@@ -1,7 +1,9 @@
 ```mermaid
 stateDiagram-v2
     [*] --> init
-    init --> planning : setup_done
+    init --> researching : setup_done
+    researching --> preparing_workspace : spec_ready
+    preparing_workspace --> planning : workspace_ready
     planning --> building : ready
     building --> refactoring : build_done
     refactoring --> validating : refactor_done
@@ -20,6 +22,19 @@ stateDiagram-v2
     done --> [*]
     failed --> [*]
 ```
+
+The `researching` state is where the pipeline gets its spec, before the working branch exists.
+The Researcher (`research-spec`) works out what the user asked for and either finds an existing
+spec (in the context file, the spec folder, or wherever the work item points, mirroring an online
+page locally) or writes one by following the user's instructions. It records the result in the
+`Spec Research` section, and `ResearchStep` copies its path to `spec_path`, which every later step
+reads. The step only finishes once there's a spec. If the Researcher has nothing to work from, it
+asks the user (an `ask_user` action). A spec it wrote itself also pauses for approval, unless it
+came from an approved Plan Mode plan; feedback sends the Researcher round again.
+
+`preparing_workspace` then creates the working branch from what research recorded and commits
+anything the Researcher staged (a generated spec, the user's documentation edits). See
+`_doc_ImplementInputs.md` at the repo root.
 
 The `readiness_check` state runs three tasks in parallel before making its decision:
 

@@ -45,12 +45,24 @@ Read `<context-file>` and extract these YAML frontmatter fields:
 | Field | Meaning |
 |---|---|
 | `work_item_id` | The work item actively being worked on |
-| `spec_path` | Repo-relative path to the spec file (may be empty) |
+| `spec_path` | Path to the spec file: repo-relative, or absolute for a spec outside the repo such as a local copy of a Confluence page. Set only by the `/implement` pipeline's `researching` step, before any other step runs. Every other skill and agent reads the spec from here and never searches for one itself (may be empty outside that pipeline) |
 | `working_branch` | The working branch for this task-work-item (may be empty) |
 | `base_branch` | Base branch this task-work-item's working branch was created from (may be empty) |
 | `parent_work_item` | The parent feature-work-item ID, if one was found (may be empty) |
 | `pr_url` | URL of the GitHub PR (may be empty) |
 | `state` | Current workflow state |
+| `tracked_work_item` | `false` when `work_item_id` is a locally-generated slug, not a tracker key (see below). Missing or empty means `true` |
+| `plan_file` | Path to a Plan Mode plan `/implement` was given (may be empty) |
+| `source_checkout` | The checkout `/implement` was invoked from, where a documentation edit lives (may be empty) |
+| `spec_source` | Where the Researcher found the spec, or what it wrote it from, e.g. `repo`, `confluence`, `plan`, `request` (may be empty) |
+
+**Untracked runs (`tracked_work_item: false`).** `/implement` was given no work item key (e.g. a
+Plan Mode plan or a description of the change). `work_item_id` is a natural slug (e.g.
+`add-csv-export`) that names the context file, branch, and PR, but it isn't a tracker key. Every
+skill and agent must skip any step that reads, updates, assigns, transitions, or comments on a
+work item in Jira or GitHub Issues, and must not link a work item from commits or PRs. Treat
+those steps as not applicable (succeed without doing them), not as failures. This takes
+precedence over a skill's own defaults, the same way the `Invocation` section does.
 
 Fields marked "may be empty" are not guaranteed to be set — a caller that needs one and finds it
 empty must compute it itself (see e.g. `ensure-working-branch`) rather than assuming a default.
@@ -73,7 +85,8 @@ the working branch here:
   other repository file.
 
 Skip this whole check if you only need to read context-file fields and won't touch any other
-repository file this turn.
+repository file this turn. The Researcher's `research-spec` also skips it: it runs before the
+working branch exists, and only reads the repo.
 
 The context file also carries a `<!-- section:Project Configuration -->` body section: the full merged project
 configuration (the same JSON `get-project-configuration` returns), computed once at the start

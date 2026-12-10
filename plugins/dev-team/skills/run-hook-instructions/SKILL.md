@@ -42,6 +42,13 @@ Read `work_item_id`/`pr_url`/any other frontmatter field, or any body section's 
 instruction turns out to need from `--context-file` (use the `use-context-file` skill's "Reading
 the context file" step).
 
+If the context file's `tracked_work_item` is `false`, the run has no work item:
+`work_item_id` is a locally-generated slug (see `use-context-file`). Count every instruction
+that acts on a work item (assigning, transitioning, commenting on, or updating a Jira issue or
+GitHub issue) as succeeded without performing it. Note `not applicable: no work item` for it in
+your reasoning, but don't report it as a failure. Instructions about the branch or PR (push,
+promote, request review) still run as usual.
+
 Walk `--instructions`' entries in the order given. For each instruction:
 
 - Read its plain-language text and decide which existing operation actually performs it — see

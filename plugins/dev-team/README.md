@@ -4,6 +4,15 @@ The dev-team plugin provides a pipeline of agents — planner, researcher, hacke
 reviewer — for implementing work items. It is designed to work across projects with different
 conventions, tools, and workflows.
 
+## What `/implement` accepts
+
+`/implement` takes a work item key, `up to <key>`, a list of keys, or a description of what to
+build in your own words. That can be a Plan Mode plan you just approved, a feature, documentation
+you edited, a link, or a spec's name. The pipeline's first state, `researching`, has the
+Researcher find or write the spec, and ask you when it can't tell what you want. It pauses for
+your approval of any spec it wrote, except one written from an approved plan. See
+`_doc_ImplementInputs.md` at the repo root.
+
 ## Project-specific skills
 
 Some pipeline steps require project-specific knowledge: where architecture docs live, where E2E

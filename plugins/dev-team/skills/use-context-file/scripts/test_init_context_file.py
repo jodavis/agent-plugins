@@ -18,13 +18,16 @@ import sys
 from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).parent / "init-context-file.py"
+SCRIPTS_DIR_WORKFLOW = Path(__file__).resolve().parents[2] / "workflow-orchestrate" / "scripts"
 
 
-def _run(work_item_id: str, context_file: Path, cwd: Path, home: Path) -> subprocess.CompletedProcess:
+def _run(
+    work_item_id: str, context_file: Path, cwd: Path, home: Path, *extra_args: str,
+) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env["HOME"] = str(home)
     return subprocess.run(
-        [sys.executable, str(SCRIPT_PATH), work_item_id, str(context_file)],
+        [sys.executable, str(SCRIPT_PATH), work_item_id, str(context_file), *extra_args],
         cwd=cwd, env=env, capture_output=True, text=True,
     )
 
@@ -97,6 +100,54 @@ class TestFreshCreation:
         body = text.split("<!-- section:Project Configuration -->", 1)[1].strip()
         config = json.loads(body)
         assert config["git-repo"]["user-alias"] == "someone-else"
+
+
+class TestImplementInputs:
+    def _load(self, context_file: Path):
+        sys.path.insert(0, str(SCRIPTS_DIR_WORKFLOW))
+        from pipeline_context import PipelineContext
+        return PipelineContext.load(context_file)
+
+    def test_init_context_file_defaults_to_tracked_work_item(self, tmp_path):
+        root = _repo_root(tmp_path)
+        home = _isolated_home(tmp_path)
+        context_file = tmp_path / "ADR-123.md"
+
+        result = _run("ADR-123", context_file, root, home)
+
+        assert result.returncode == 0, result.stderr
+        ctx = self._load(context_file)
+        assert ctx.tracked_work_item is True
+        assert ctx.plan_file == ""
+
+    def test_init_context_file_untracked_plan_records_inputs(self, tmp_path):
+        root = _repo_root(tmp_path)
+        home = _isolated_home(tmp_path)
+        context_file = tmp_path / "add-widget-export.md"
+
+        result = _run(
+            "add-widget-export", context_file, root, home,
+            "--untracked",
+            "--plan-file", "/plans/widget.md", "--source-checkout", "/src/repo",
+            "--invocation-prompt", "/implement",
+        )
+
+        assert result.returncode == 0, result.stderr
+        ctx = self._load(context_file)
+        assert ctx.tracked_work_item is False
+        assert ctx.plan_file == "/plans/widget.md"
+        assert ctx.source_checkout == "/src/repo"
+        assert ctx.invocation_prompt == "/implement"
+
+    def test_init_context_file_unknown_option_fails(self, tmp_path):
+        root = _repo_root(tmp_path)
+        home = _isolated_home(tmp_path)
+        context_file = tmp_path / "x.md"
+
+        result = _run("x", context_file, root, home, "--input-kind", "plan")
+
+        assert result.returncode != 0
+        assert not context_file.exists()
 
 
 class TestIdempotency:

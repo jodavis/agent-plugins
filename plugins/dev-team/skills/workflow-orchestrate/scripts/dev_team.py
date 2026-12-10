@@ -172,7 +172,13 @@ def default_resume_state(ctx: "PipelineContext") -> str:
     resuming at 'readiness_check' would run ReadinessCheckStep against an empty `pr_url`;
     `fixing_pr -> failed` (the post-review fix loop, `MAX_REVIEW_FIX_ITERATIONS`) already has one.
     `pr_url` being set or not is exactly the distinguishing signal between the two, so it's what
-    this picks on."""
+    this picks on. A run that never got past setup restarts there instead: with no `spec_path`,
+    research never finished; with no `Workspace Setup` section, the working branch was never
+    prepared."""
+    if not ctx.spec_path:
+        return "researching"
+    if not ctx.workspace_setup:
+        return "preparing_workspace"
     return "readiness_check" if ctx.pr_url else "validating"
 
 
@@ -521,23 +527,235 @@ class Step(ABC):
         ...
 
 
-class FindSpecStep(Step):
-    handles = "spec-finding"
+# Replies to an approval question that count as approval. Anything else is treated as
+# feedback for the Researcher to revise the spec with.
+_APPROVAL_REPLIES = frozenset({
+    "approve", "approved", "yes", "y", "lgtm", "ok", "okay", "looks good", "proceed", "go",
+    "go ahead", "ship it",
+})
 
-    def __init__(self, ctx: "PipelineContext") -> None:
+
+def is_approval_reply(answer: str) -> bool:
+    """Return True if a human's reply to the spec-approval question approves the spec."""
+    normalized = re.sub(r"[^\w\s]", "", answer).strip().lower()
+    return normalized in _APPROVAL_REPLIES
+
+
+def _task_count(result: dict) -> int:
+    try:
+        return int(result.get("task_count", 1) or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def spec_needs_approval(result: dict) -> bool:
+    """A spec the Researcher wrote itself needs the user's approval before planning, unless it
+    came from a plan the user already approved in Plan Mode (`spec_source: plan`). A generated
+    spec that splits the work into several tasks always needs approval, because /implement
+    runs one task per pipeline and the user should decide whether to split it first. Specs
+    the Researcher located rather than wrote never need approval."""
+    if result.get("status") != "generated":
+        return False
+    return result.get("spec_source") != "plan" or _task_count(result) > 1
+
+
+def _research_is_complete(result: dict) -> bool:
+    return result.get("status") in ("located", "generated") and bool(result.get("spec_path"))
+
+
+class ResearchStep(Step):
+    """Runs the `/implement` pipeline's `researching` state, the first real step. The
+    Researcher's `research-spec` skill works out what the user asked for and either finds an
+    existing spec or writes one, reporting the result in the `Spec Research` section. This step
+    then records `spec_path` (and `parent_work_item`, when the Researcher found one), which
+    every later step reads instead of searching. The working branch doesn't exist yet: the
+    Researcher stages anything it writes, and `preparing_workspace` commits it.
+
+    The step doesn't finish until there's a spec:
+    - `status: needs_input`: the Researcher had nothing to work from. The step asks the user
+      its question (`ask_user`), and the answer goes back to the Researcher.
+    - A spec the Researcher wrote itself (`spec_needs_approval`): the step asks the user to
+      approve it. An approval continues to `spec_ready`; anything else is feedback for another
+      round.
+    - An unusable result (unparseable, or no `spec_path`): the Researcher runs again, counting
+      a consecutive failure so a stuck loop reaches the troubleshooter.
+
+    The orchestration loop writes the user's replies to the `User Input` section; replies and
+    the question they answer are appended to `Spec Feedback`."""
+
+    handles = "researching"
+    EVENT_NAME = "research"
+
+    def __init__(self, ctx: "PipelineContext", context_path: Path) -> None:
         self._ctx = ctx
+        self._context_path = context_path
 
     def get_actions(self) -> list[dict]:
-        """Inline step — no actions needed."""
+        ctx = self._ctx
+        if ctx.user_input:
+            self._apply_user_input()
+
+        if not ctx.spec_research:
+            return [self._researcher_action()]
+
+        result = parse_json_output(ctx.spec_research)
+        if result.get("status") == "needs_input":
+            ctx.spec_approval = "pending"
+            return [self._input_question(result)]
+
+        if not _research_is_complete(result):
+            ctx.last_failure = (
+                "The Researcher did not report a usable spec (no parseable status/spec_path):"
+                f"\n\n{ctx.spec_research}"
+            )
+            ctx.spec_research = ""
+            _handle_agent_failure(ctx)
+            _check_and_trigger_troubleshooter(
+                "consecutive_failures", CONSECUTIVE_FAILURES_THRESHOLD,
+                ctx.consecutive_failures, ctx, self._context_path,
+            )
+            return [self._researcher_action()]
+
+        if spec_needs_approval(result) and ctx.spec_approval != "approved":
+            ctx.spec_approval = "pending"
+            return [self._approval_question(result)]
         return []
 
     def handle_results(self) -> str:
         ctx = self._ctx
-        if ctx.spec_path:
-            return "spec_found"
-        spec_file = find_spec_file(ctx.work_item_id)
-        ctx.spec_path = str(spec_file.relative_to(REPO_ROOT))
-        return "spec_found"
+        result = parse_json_output(ctx.spec_research)
+        if not _research_is_complete(result):
+            raise RuntimeError("researching resolved without a usable Spec Research result")
+        ctx.spec_path = result["spec_path"]
+        ctx.spec_source = result.get("spec_source", "")
+        parent = result.get("parent_work_item")
+        if parent and not ctx.extra_frontmatter.get("parent_work_item"):
+            ctx.extra_frontmatter["parent_work_item"] = parent
+        _handle_agent_success(ctx)
+        return "spec_ready"
+
+    def _apply_user_input(self) -> None:
+        """Consume the human's reply to the outstanding question, if there is one."""
+        ctx = self._ctx
+        answer = ctx.user_input.strip()
+        ctx.user_input = ""
+        if ctx.spec_approval != "pending":
+            return
+
+        result = parse_json_output(ctx.spec_research)
+        asked_for_input = result.get("status") == "needs_input"
+        if not asked_for_input and is_approval_reply(answer):
+            ctx.spec_approval = "approved"
+            return
+
+        if result.get("spec_path"):
+            # Tells the Researcher which already-generated spec to revise.
+            ctx.spec_path = result["spec_path"]
+        round_number = ctx.spec_feedback.count("### Feedback round ") + 1
+        body = answer
+        if asked_for_input:
+            body = f"Researcher asked: {result.get('question', '').strip()}\n\nUser answered: {answer}"
+        entry = f"### Feedback round {round_number}\n\n{body}"
+        ctx.spec_feedback = (
+            f"{ctx.spec_feedback.strip()}\n\n{entry}" if ctx.spec_feedback else entry
+        )
+        ctx.spec_research = ""
+        ctx.spec_approval = ""
+
+    def _researcher_action(self) -> dict:
+        ctx = self._ctx
+        verb = "revising the spec" if ctx.spec_feedback else "locating or writing the spec"
+        return {
+            "action": "spawn_agent",
+            "message": f"Researcher is {verb} for {ctx.work_item_id}.",
+            "agent": "dev-team:researcher",
+            "skill": "research-spec",
+            "context_file": str(self._context_path),
+            "args": ctx.work_item_id,
+            "read_sections": ["Invocation", "Spec Feedback"],
+            "write_section": "Spec Research",
+            "result_format": "located | generated | needs_input",
+        }
+
+    def _input_question(self, result: dict) -> dict:
+        ctx = self._ctx
+        question = result.get("question", "").strip() or (
+            f"The Researcher couldn't tell what to build for {ctx.work_item_id}. "
+            "What should this run implement?"
+        )
+        return {
+            "action": "ask_user",
+            "message": f"The Researcher needs more information for {ctx.work_item_id}.",
+            "question": question,
+            "context_file": str(self._context_path),
+        }
+
+    def _approval_question(self, result: dict) -> dict:
+        ctx = self._ctx
+        review = result.get("review_path") or result.get("spec_path", "")
+        spec_file = Path(review)
+        if not spec_file.is_absolute():
+            spec_file = REPO_ROOT / spec_file
+        summary = result.get("summary", "").strip()
+        tasks = _task_count(result)
+        split_note = (
+            f"This spec splits the work into {tasks} tasks, but /implement builds one task per "
+            "run. Consider stopping here and running `/write-dev-spec` on it to create work "
+            "items, then `/implement up to <last task>`. Reply `approve` only if you want all "
+            f"{tasks} tasks built in this one run.\n\n"
+            if tasks > 1 else ""
+        )
+        question = (
+            f"The Researcher wrote a spec for {ctx.work_item_id} "
+            f"(from {result.get('spec_source', 'your request')}):\n{spec_file}\n\n"
+            + (f"{summary}\n\n" if summary else "")
+            + split_note
+            + "Review it (you can edit the file in place). Reply `approve` to start planning, "
+            "or describe the changes you want and the Researcher will revise it."
+        )
+        return {
+            "action": "ask_user",
+            "message": f"Waiting for approval of the generated spec for {ctx.work_item_id}.",
+            "question": question,
+            "context_file": str(self._context_path),
+        }
+
+
+class PrepareWorkspaceStep(Step):
+    """Runs the `/implement` pipeline's `preparing_workspace` state, right after research. The
+    Planner's `prepare-workspace` skill creates and checks out the working branch from what the
+    Researcher recorded (`spec_path`, `parent_work_item`, the Invocation), then commits anything
+    the Researcher staged: a generated spec, or the user's documentation edits. Its deliverable,
+    the `Workspace Setup` section, marks the workspace as ready.
+
+    A failure is reported by the worker itself (anything other than `successful`), which sends
+    the orchestration loop to the troubleshooter. This step only ever sees success."""
+
+    handles = "preparing_workspace"
+
+    def __init__(self, ctx: "PipelineContext", context_path: Path) -> None:
+        self._ctx = ctx
+        self._context_path = context_path
+
+    def get_actions(self) -> list[dict]:
+        ctx = self._ctx
+        if ctx.workspace_setup:
+            return []
+        return [{
+            "action": "spawn_agent",
+            "message": f"Planner is creating the working branch for {ctx.work_item_id}.",
+            "agent": "dev-team:planner",
+            "skill": "prepare-workspace",
+            "context_file": str(self._context_path),
+            "args": ctx.work_item_id,
+            "read_sections": ["Invocation"],
+            "write_section": "Workspace Setup",
+            "result_format": "successful",
+        }]
+
+    def handle_results(self) -> str:
+        _handle_agent_success(self._ctx)
+        return "workspace_ready"
 
 
 class PlanStep(Step):
@@ -1154,7 +1372,8 @@ class DevTeamPipeline:
         self.workflow = workflow
         self.machine = StateMachine(workflow.transitions, initial=ctx.state)
         self.step_handlers: dict[str, Step] = {
-            "spec-finding": FindSpecStep(ctx),
+            "researching": ResearchStep(ctx, context_path),
+            "preparing_workspace": PrepareWorkspaceStep(ctx, context_path),
             "planning": PlanStep(ctx, context_path),
             "building": BuildStep(ctx, context_path),
             "refactoring": RefactorStep(ctx, context_path),
@@ -1414,7 +1633,11 @@ def _parse_frontmatter(text: str) -> tuple[dict, str]:
 
 
 def find_spec_file(work_item_id: str) -> Path:
-    """Find the unique _spec_*.md file that contains the work item ID."""
+    """Find the unique _spec_*.md file that contains the work item ID.
+
+    Used by concurrent-orchestrate's scheduler to find an epic's task list. The /implement
+    pipeline itself no longer calls this — its `researching` state (research-spec) owns
+    locating a task's spec."""
     candidates = [
         p
         for p in REPO_ROOT.rglob("_spec_*.md")
