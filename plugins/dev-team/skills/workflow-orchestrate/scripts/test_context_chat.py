@@ -121,3 +121,9 @@ def test_context_chat_new_id_with_tag_is_prefixed_by_tag():
 ])
 def test_context_chat_legacy_tag_maps_section_names_to_tags(section, tag):
     assert legacy_tag(section) == tag
+
+
+def test_context_chat_entry_with_hyphenated_unregistered_id_has_empty_tag():
+    entry = Entry("User", TS, "my-custom-id", "hi")
+
+    assert entry.tag == ""

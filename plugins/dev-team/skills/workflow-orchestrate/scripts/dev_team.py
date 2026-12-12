@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from context_chat import TAG_MEMBERS, format_entry, legacy_tag, new_id, now_timestamp, parse_entries
+from context_chat import MEMBERS, TAG_MEMBERS, TAGS, format_entry, legacy_tag, new_id, now_timestamp, parse_entries
 from pipeline_context import PipelineContext
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
@@ -117,14 +117,22 @@ def merge_pending_deliverables(context_path: Path, work_item_id: str) -> None:
     context_text = context_path.read_text(encoding="utf-8") if context_path.exists() else ""
     if context_text and not context_text.endswith("\n"):
         context_text += "\n"
+    merged_paths = []
     for scratch_path in scratch_paths:
         member, tag = _parse_scratch_name(scratch_path.stem[len(prefix):])
+        if member not in MEMBERS or (tag and tag not in TAGS):
+            # Not a name any step writes: keep the file for inspection, but out of the history.
+            print(f"warning: rejected scratch deliverable {scratch_path.name} "
+                  f"(unknown member or tag)", file=sys.stderr)
+            scratch_path.rename(scratch_path.with_suffix(".md.rejected"))
+            continue
+        merged_paths.append(scratch_path)
         content = scratch_path.read_text(encoding="utf-8")
         entry = format_entry(member, now_timestamp(), new_id(tag), content)
         context_text += ("\n" if context_text else "") + entry
     context_path.write_text(context_text, encoding="utf-8")
 
-    for scratch_path in scratch_paths:
+    for scratch_path in merged_paths:
         scratch_path.unlink()
 
 
@@ -659,7 +667,7 @@ class ResearchStep(Step):
             "skill": "research-spec",
             "context_file": str(self._context_path),
             "args": ctx.work_item_id,
-            "read_sections": ["Invocation", "Spec Feedback"],
+            "read_sections": ["invocation", "spec-feedback"],
             "write_section": "Researcher__spec-research",
             "result_format": "located | generated | needs_input",
         }
@@ -735,7 +743,7 @@ class PrepareWorkspaceStep(Step):
             "skill": "prepare-workspace",
             "context_file": str(self._context_path),
             "args": ctx.work_item_id,
-            "read_sections": ["Invocation"],
+            "read_sections": ["invocation"],
             "write_section": "Planner__workspace-setup",
             "result_format": "successful",
         }]
@@ -812,7 +820,7 @@ class BuildStep(Step):
             "skill": "implement-task",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
-            "read_sections": ["Researcher Brief"],
+            "read_sections": ["brief"],
             "write_section": "Hacker__work",
             "result_format": "success | failed",
         }]
@@ -844,9 +852,7 @@ class RefactorStep(Step):
         ctx = self._ctx
         if ctx.refactor_summary:
             return []
-        read_sections = ["Researcher Brief", "Implementation Summary"]
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+        read_sections = ["brief", "work"]
         return [{
             "action": "spawn_agent",
             "message": "Code is working. Developer is applying design and coding conventions.",
@@ -962,11 +968,9 @@ class CreatePrStep(Step):
             # _do_get_actions_and_exit() fall through to handle_results() in this same
             # invocation instead of exiting with a duplicate spawn_agent action.
             return []
-        read_sections = ["Researcher Brief", "Implementation Summary"]
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+        read_sections = ["brief", "work"]
         if ctx.refactor_summary:
-            read_sections.append("Refactor Summary")
+            read_sections.append("refactor-summary")
         return [{
             "action": "spawn_agent",
             "message": "Implementation complete. Hacker is creating a pull request.",
@@ -1020,7 +1024,7 @@ class ReviewStep(Step):
             "agent": "dev-team:reviewer",
             "skill": "dev-team:reviewing-a-pr",
             "context_file": str(self._context_path),
-            "read_sections": ["Researcher Brief"],
+            "read_sections": ["brief"],
             "write_section": "Reviewer__review-notes",
             "result_format": "success | failed",
         }]
@@ -1086,7 +1090,7 @@ class ReviewerReadinessCheckStep(Step):
             "skill": "review-readiness-check",
             "args": self._ctx.work_item_id,
             "context_file": str(self._context_path),
-            "read_sections": ["Researcher Brief"],
+            "read_sections": ["brief"],
             "write_section": "Reviewer__readiness-review",
             "result_format": "success | failed",
         }]
@@ -1233,13 +1237,11 @@ class FixStep(Step):
         if ctx.fix_iteration >= MAX_FIX_ITERATIONS:
             return []
         write_section = "Developer__work"
-        read_sections = ["Researcher Brief", "Last Failure"]
+        read_sections = ["brief", "last-failure"]
         if ctx.work_summaries:
-            read_sections.append("Implementation Summary")
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+            read_sections.append("work")
         if ctx.refactor_summary:
-            read_sections.append("Refactor Summary")
+            read_sections.append("refactor-summary")
         return [{
             "action": "spawn_agent",
             "message": (
@@ -1293,9 +1295,7 @@ class FixPrStep(Step):
         if ctx.review_fix_iteration >= MAX_REVIEW_FIX_ITERATIONS:
             return []
         write_section = "Developer__work"
-        read_sections = ["Researcher Brief", "Review Notes", "Implementation Summary"]
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+        read_sections = ["brief", "review-notes", "work"]
         # When a PR exists, include failing GitHub Actions check output
         if ctx.pr_url:
             pr_checks_output = _get_failing_pr_checks(ctx.pr_url)

@@ -14,7 +14,7 @@ directly after the quote marks the entry as already acted on by the step machine
 else between entries is ignored.
 
 Step marker: one member can write several kinds of output (the Researcher writes spec research
-and readiness-check research), so the UniqueID is `<tag>-<hash>`. The tag (see TAG_MEMBERS)
+and readiness-check research), so the UniqueID is `<tag>-<hash>`. The tag (see TAGS)
 says which kind of output the entry is; step-machine lookups use the tag, not the member.
 """
 
@@ -26,45 +26,29 @@ from dataclasses import dataclass
 HEADER_RE = re.compile(r"^## (?P<name>[^()]+?) \((?P<ts>[^)]+)\) - (?P<id>\S+)$")
 CONSUMED_MARKER = "<!-- consumed -->"
 
-# tag -> member that normally writes it
-TAG_MEMBERS = {
-    "invocation": "User",
-    "spec-feedback": "User",
-    "user-input": "User",
-    "spec-research": "Researcher",
-    "readiness-research": "Researcher",
-    "workspace-setup": "Planner",
-    "brief": "Planner",
-    "work": "Hacker",
-    "refactor-summary": "Developer",
-    "review-notes": "Reviewer",
-    "readiness-review": "Reviewer",
-    "last-failure": "Orchestrator",
-    "validate-result": "Script Runner",
-    "readiness-build": "Script Runner",
-    "pr-url": "Hacker",
-    "logs": "Script Runner",
+# The one tag registry: tag -> (member that normally writes it, legacy `<!-- section:X -->`
+# name it replaced). "Fix N" legacy sections are handled in legacy_tag.
+TAGS = {
+    "invocation": ("User", "Invocation"),
+    "spec-feedback": ("User", "Spec Feedback"),
+    "user-input": ("User", "User Input"),
+    "spec-research": ("Researcher", "Spec Research"),
+    "readiness-research": ("Researcher", "Readiness Check Research"),
+    "workspace-setup": ("Planner", "Workspace Setup"),
+    "brief": ("Planner", "Researcher Brief"),
+    "work": ("Hacker", "Implementation Summary"),
+    "refactor-summary": ("Developer", "Refactor Summary"),
+    "review-notes": ("Reviewer", "Review Notes"),
+    "readiness-review": ("Reviewer", "Readiness Check Review"),
+    "last-failure": ("Orchestrator", "Last Failure"),
+    "validate-result": ("Script Runner", "Validate Result"),
+    "readiness-build": ("Script Runner", "Readiness Check Build Result"),
+    "pr-url": ("Hacker", "PR URL"),
+    "logs": ("Script Runner", "Logs"),
 }
-
-# legacy `<!-- section:X -->` names -> tag ("Fix N" handled in legacy_tag)
-LEGACY_SECTION_TAGS = {
-    "Invocation": "invocation",
-    "Spec Feedback": "spec-feedback",
-    "User Input": "user-input",
-    "Spec Research": "spec-research",
-    "Readiness Check Research": "readiness-research",
-    "Workspace Setup": "workspace-setup",
-    "Researcher Brief": "brief",
-    "Implementation Summary": "work",
-    "Refactor Summary": "refactor-summary",
-    "Review Notes": "review-notes",
-    "Readiness Check Review": "readiness-review",
-    "Last Failure": "last-failure",
-    "Validate Result": "validate-result",
-    "Readiness Check Build Result": "readiness-build",
-    "PR URL": "pr-url",
-    "Logs": "logs",
-}
+TAG_MEMBERS = {tag: member for tag, (member, _) in TAGS.items()}
+MEMBERS = frozenset(TAG_MEMBERS.values())
+LEGACY_SECTION_TAGS = {legacy: tag for tag, (_, legacy) in TAGS.items()}
 
 
 def legacy_tag(section_name: str) -> str | None:
@@ -85,7 +69,8 @@ class Entry:
 
     @property
     def tag(self) -> str:
-        return self.id.rsplit("-", 1)[0] if "-" in self.id else ""
+        prefix = self.id.rsplit("-", 1)[0] if "-" in self.id else ""
+        return prefix if prefix in TAGS else ""
 
 
 def now_timestamp() -> str:

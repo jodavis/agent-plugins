@@ -117,18 +117,24 @@ class PipelineContext:
         """Turn changes made to the per-step fields since load() into chat entries: a field set
         to a new value appends an entry (and consumes the previous one); a field cleared marks
         the active entry consumed. A context that was never loaded diffs against an empty
-        baseline, so everything set on it is new."""
+        baseline, so everything set on it is new.
+
+        Mutation contract: only the net change between load() and save() is recorded, compared
+        on stripped text. Setting a field back to its loaded value (for example clearing then
+        re-setting the same text) records nothing, and work_summaries is append-only: edits to
+        existing items are ignored."""
         snap = self._snapshot or _EMPTY_SNAPSHOT
         for fname, tag in SINGULAR_SLOTS.items():
-            cur = getattr(self, fname)
+            cur = getattr(self, fname).strip()
             if cur == snap["singular"].get(fname, ""):
                 continue
             self._consume_all(tag)
-            if cur.strip():
+            if cur:
                 self._append(tag, cur)
         old_work = snap["work_summaries"]
         for i, text in enumerate(self.work_summaries[len(old_work):], start=len(old_work)):
-            self._append("work", text, "Hacker" if i == 0 else "Developer")
+            if text.strip():
+                self._append("work", text, "Hacker" if i == 0 else "Developer")
         self._sync_spec_feedback(snap["spec_feedback"])
         links = [
             f"{label}: {value}"
@@ -150,14 +156,15 @@ class PipelineContext:
     def _sync_spec_feedback(self, old_fb):
         """Feedback accumulates: text appended to the old value becomes a new entry; any other
         change replaces the pending feedback."""
-        if self.spec_feedback == old_fb:
+        new_fb = self.spec_feedback.strip()
+        if new_fb == old_fb:
             return
-        if old_fb and self.spec_feedback.startswith(old_fb):
-            self._append("spec-feedback", self.spec_feedback[len(old_fb):])
+        if old_fb and new_fb.startswith(old_fb):
+            self._append("spec-feedback", new_fb[len(old_fb):])
             return
         self._consume_all("spec-feedback")
-        if self.spec_feedback.strip():
-            self._append("spec-feedback", self.spec_feedback)
+        if new_fb:
+            self._append("spec-feedback", new_fb)
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()

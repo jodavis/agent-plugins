@@ -192,17 +192,36 @@ class TestMergePendingDeliverables:
         assert "> The researched brief." in text
         assert not scratch_path.exists()
 
-    def test_section_name_underscore_to_space_reconstruction(self, tmp_path):
+    def test_merge_pending_deliverables_underscore_in_member_name_becomes_space(self, tmp_path):
         from dev_team import merge_pending_deliverables
         context_path = tmp_path / "ADR-999.md"
         context_path.write_text("---\nstate: researching\n---\n")
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        (pending_dir / "ADR-999__Post-Handoff_Fix_3.md").write_text("Fixed the review comment.")
+        (pending_dir / "ADR-999__Script_Runner__validate-result.md").write_text("Build ok.")
 
         merge_pending_deliverables(context_path, "ADR-999")
 
-        assert "## Post-Handoff Fix 3 (" in context_path.read_text()
+        assert "## Script Runner (" in context_path.read_text()
+
+    @pytest.mark.parametrize("name", [
+        "ADR-999__Intruder__work.md",
+        "ADR-999__Hacker__no-such-tag.md",
+        "ADR-999__Bad(Name).md",
+    ])
+    def test_merge_pending_deliverables_unknown_member_or_tag_is_rejected_not_merged(self, tmp_path, name):
+        from dev_team import merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        context_path.write_text("---\nstate: x\n---\n")
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / name).write_text("sneaky")
+
+        merge_pending_deliverables(context_path, "ADR-999")
+
+        assert "sneaky" not in context_path.read_text()
+        assert not (pending_dir / name).exists()
+        assert (pending_dir / (name + ".rejected")).exists()
 
     def test_multiple_matching_scratch_files_are_all_merged_and_deleted(self, tmp_path):
         from dev_team import merge_pending_deliverables
@@ -1503,6 +1522,15 @@ class TestCreatePrStep:
         assert len(actions) == 1
         assert actions[0]["skill"] == "create-pr-from-context"
 
+    def test_create_pr_step_get_actions_falls_back_to_legacy_pr_url_section(self, tmp_path):
+        from dev_team import CreatePrStep
+        ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
+        with context_path.open("a", encoding="utf-8") as f:
+            f.write('\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/9"}\n')
+        step = CreatePrStep(ctx, context_path)
+
+        assert step.get_actions() == []
+
     def test_get_actions_returns_empty_when_pr_url_already_set(self, tmp_path):
         """Recovery re-entry: pr_url already in context — inline step."""
         from dev_team import CreatePrStep
@@ -1603,9 +1631,9 @@ class TestRefactorStep:
         assert actions[0]["agent"] == "dev-team:developer"
         assert actions[0]["skill"] == "refactor-task"
         assert actions[0]["write_section"] == "Developer__refactor-summary"
-        assert actions[0]["read_sections"] == ["Researcher Brief", "Implementation Summary"]
+        assert actions[0]["read_sections"] == ["brief", "work"]
 
-    def test_get_actions_includes_fix_sections_in_read_sections(self, tmp_path):
+    def test_refactor_step_get_actions_reads_work_tag_once_despite_fix_entries(self, tmp_path):
         from dev_team import RefactorStep
         ctx, context_path = self._make_ctx(
             tmp_path, work_summaries=["# Summary", "# Fix 1"],
@@ -1614,9 +1642,7 @@ class TestRefactorStep:
 
         actions = step.get_actions()
 
-        assert actions[0]["read_sections"] == [
-            "Researcher Brief", "Implementation Summary", "Fix 1",
-        ]
+        assert actions[0]["read_sections"] == ["brief", "work"]
 
     def test_get_actions_returns_empty_once_refactor_summary_present(self, tmp_path):
         from dev_team import RefactorStep
@@ -2587,3 +2613,19 @@ class TestWorkflowAssetReadinessCheckRouting:
             if "done" in triggers.values()
         ]
         assert sources_reaching_done == ["readiness_check"]
+
+
+class TestStepDescriptorsUseKnownTags:
+    def test_step_descriptors_write_and_read_sections_use_registered_tags(self):
+        import re
+        from context_chat import MEMBERS, TAGS
+        source = (SCRIPTS_DIR / "dev_team.py").read_text(encoding="utf-8")
+        write_sections = re.findall(r'"write_section": "([\w ]+?)__([\w-]+)"', source)
+        assert write_sections
+        for member, tag in write_sections:
+            assert member.replace("_", " ") in MEMBERS and tag in TAGS
+        read_tags = re.findall(r'read_sections(?:\.append\(|\s*=\s*\[|":\s*\[)([^)\]]*)', source)
+        assert read_tags
+        for literal in read_tags:
+            for tag in re.findall(r'"([\w-]+)"', literal):
+                assert tag in TAGS

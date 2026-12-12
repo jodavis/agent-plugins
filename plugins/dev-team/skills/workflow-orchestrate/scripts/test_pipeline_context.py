@@ -588,3 +588,16 @@ class TestPipelineContextLegacyConversion:
         PipelineContext.load(path).save(path)
         second = [(e.name, e.id) for e in parse_entries(path.read_text(encoding="utf-8"))]
         assert second == first
+
+
+def test_pipeline_context_save_trailing_newline_on_unchanged_field_does_not_duplicate_entry(tmp_path):
+    from pipeline_context import PipelineContext
+    path = tmp_path / "ctx.md"
+    PipelineContext(work_item_id="X", brief="the brief").save(path)
+    loaded = PipelineContext.load(path)
+    loaded.brief = "the brief\n"
+
+    loaded.save(path)
+
+    reloaded = PipelineContext.load(path)
+    assert len([e for e in reloaded.entries if e.tag == "brief"]) == 1
