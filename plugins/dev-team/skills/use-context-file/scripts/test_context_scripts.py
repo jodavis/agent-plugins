@@ -44,7 +44,7 @@ def run(script, *args, stdin=""):
 
 # --- write: append vs new -------------------------------------------------
 
-def test_write_first_entry_creates_entry_with_member_tag_and_writer(ctx):
+def test_context_file_write_first_entry_creates_entry_with_member_tag_and_writer(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "did it")
 
     [e] = entries(ctx)
@@ -52,7 +52,7 @@ def test_write_first_entry_creates_entry_with_member_tag_and_writer(ctx):
     assert ctx.read_text().startswith(HEAD.rstrip("\n"))
 
 
-def test_write_same_writer_and_topic_appends_to_last_entry(ctx):
+def test_context_file_write_same_writer_and_topic_appends_to_last_entry(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     write_entry(ctx, "Developer-3f9a1c", "work", "two")
 
@@ -60,21 +60,21 @@ def test_write_same_writer_and_topic_appends_to_last_entry(ctx):
     assert e.text == "one\n\ntwo"
 
 
-def test_write_same_writer_different_topic_starts_new_entry(ctx):
+def test_context_file_write_same_writer_different_topic_starts_new_entry(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     write_entry(ctx, "Developer-3f9a1c", "refactor-summary", "two")
 
     assert [e.tag for e in entries(ctx)] == ["work", "refactor-summary"]
 
 
-def test_write_different_writer_same_topic_starts_new_entry(ctx):
+def test_context_file_write_different_writer_same_topic_starts_new_entry(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     write_entry(ctx, "Developer-aaaaaa", "work", "two")
 
     assert [e.writer for e in entries(ctx)] == ["Developer-3f9a1c", "Developer-aaaaaa"]
 
 
-def test_write_same_writer_after_another_writer_starts_new_entry(ctx):
+def test_context_file_write_same_writer_after_another_writer_starts_new_entry(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     write_entry(ctx, "Reviewer-bbbbbb", "review-notes", "r")
     write_entry(ctx, "Developer-3f9a1c", "work", "two")
@@ -82,7 +82,7 @@ def test_write_same_writer_after_another_writer_starts_new_entry(ctx):
     assert len(entries(ctx)) == 3
 
 
-def test_write_appending_clears_read_markers(ctx):
+def test_context_file_write_appending_clears_read_markers(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     read_discussion(ctx, "reader-a", since_last_read=True)
     assert entries(ctx)[0].read_by == {"reader-a"}
@@ -92,7 +92,7 @@ def test_write_appending_clears_read_markers(ctx):
     assert entries(ctx)[0].read_by == set()
 
 
-def test_write_user_identity_without_suffix(ctx):
+def test_context_file_write_user_identity_without_suffix(ctx):
     write_entry(ctx, "User", "user-input", "my words")
 
     [e] = entries(ctx)
@@ -100,7 +100,7 @@ def test_write_user_identity_without_suffix(ctx):
     assert e.text == "my words"
 
 
-def test_write_script_underscore_member_name(ctx):
+def test_context_file_write_script_underscore_member_name(ctx):
     write_entry(ctx, "Script_Runner-abcdef", "validate-result", "ok")
 
     assert entries(ctx)[0].name == "Script Runner"
@@ -111,19 +111,19 @@ def test_write_script_underscore_member_name(ctx):
     ("Developer-abcdef", "not-a-tag", "x"),
     ("Developer-abcdef", "work", "  \n"),
 ])
-def test_write_rejects_invalid_input_and_leaves_file_unchanged(ctx, writer, topic, message):
+def test_context_file_write_rejects_invalid_input_and_leaves_file_unchanged(ctx, writer, topic, message):
     with pytest.raises(ContextFileError):
         write_entry(ctx, writer, topic, message)
 
     assert ctx.read_text() == HEAD
 
 
-def test_write_missing_file_is_an_error(tmp_path):
+def test_context_file_write_missing_file_is_an_error(tmp_path):
     with pytest.raises(ContextFileError):
         write_entry(tmp_path / "nope.md", "User", "user-input", "x")
 
 
-def test_write_preserves_existing_entries_with_other_readers_markers(ctx):
+def test_context_file_write_preserves_existing_entries_with_other_readers_markers(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
     read_discussion(ctx, "top-level", since_last_read=True)
 
@@ -132,7 +132,7 @@ def test_write_preserves_existing_entries_with_other_readers_markers(ctx):
     assert entries(ctx)[0].read_by == {"top-level"}
 
 
-def test_write_cli_reads_message_from_stdin_prints_id_and_fails_with_exit_2(ctx):
+def test_context_write_cli_reads_message_from_stdin_prints_id_and_fails_with_exit_2(ctx):
     ok = run("context_write.py", "--context-file", str(ctx), "--writer", "Developer-3f9a1c",
              "--topic", "work", stdin="from stdin\n")
     bad = run("context_write.py", "--context-file", str(ctx), "--writer", "Bogus-1", "--topic", "work", stdin="x")
@@ -141,7 +141,7 @@ def test_write_cli_reads_message_from_stdin_prints_id_and_fails_with_exit_2(ctx)
     assert bad.returncode == 2 and "unknown writer" in bad.stderr
 
 
-def test_write_concurrent_writers_lose_no_entries(ctx):
+def test_context_file_write_concurrent_writers_lose_no_entries(ctx):
     procs = [
         subprocess.Popen(
             [sys.executable, str(HERE / "context_write.py"), "--context-file", str(ctx),
@@ -163,21 +163,20 @@ def test_write_concurrent_writers_lose_no_entries(ctx):
 
 # --- read -----------------------------------------------------------------
 
-def test_read_default_returns_full_discussion_with_divider_and_marks_nothing(ctx):
+def test_context_file_read_default_returns_full_discussion_with_divider_and_marks_nothing(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     before = ctx.read_text()
 
     out = read_discussion(ctx, "fresh")
 
-    assert out.index("## Planner") > out.index("--- new entries below ---") - 1
     assert out.index("--- new entries below ---") < out.index("## Planner")
     assert "plan" in out and "one" in out
     assert "<!-- read:" not in out
     assert ctx.read_text() == before
 
 
-def test_read_default_puts_divider_between_read_and_unread_entries(ctx):
+def test_context_file_read_default_puts_divider_between_read_and_unread_entries(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
     read_discussion(ctx, "r", since_last_read=True)
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
@@ -187,14 +186,14 @@ def test_read_default_puts_divider_between_read_and_unread_entries(ctx):
     assert out.index("## Planner") < out.index("--- new entries below ---") < out.index("## Developer")
 
 
-def test_read_default_with_everything_read_says_no_new_entries(ctx):
+def test_context_file_read_default_with_everything_read_says_no_new_entries(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
     read_discussion(ctx, "r", since_last_read=True)
 
     assert "--- no new entries ---" in read_discussion(ctx, "r")
 
 
-def test_read_since_last_read_returns_only_unread_then_marks_them(ctx):
+def test_context_file_read_since_last_read_returns_only_unread_then_marks_them(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
     first = read_discussion(ctx, "r", since_last_read=True)
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
@@ -206,7 +205,7 @@ def test_read_since_last_read_returns_only_unread_then_marks_them(ctx):
     assert third.strip() == ""
 
 
-def test_read_markers_are_independent_per_reader(ctx):
+def test_context_file_read_markers_are_independent_per_reader(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
 
     read_discussion(ctx, "a", since_last_read=True)
@@ -215,7 +214,7 @@ def test_read_markers_are_independent_per_reader(ctx):
     assert entries(ctx)[0].read_by == {"a", "b"}
 
 
-def test_read_excludes_frontmatter_and_config_unless_asked(ctx):
+def test_context_file_read_excludes_frontmatter_and_config_unless_asked(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
 
     plain = read_discussion(ctx, "r")
@@ -227,7 +226,7 @@ def test_read_excludes_frontmatter_and_config_unless_asked(ctx):
     assert '"a": 1' in with_cfg and "work_item_id" not in with_cfg
 
 
-def test_read_tag_filter_limits_entries_and_marks_only_those(ctx):
+def test_context_file_read_tag_filter_limits_entries_and_marks_only_those(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
 
@@ -237,12 +236,12 @@ def test_read_tag_filter_limits_entries_and_marks_only_those(ctx):
     assert [e.read_by for e in entries(ctx)] == [set(), {"r"}]
 
 
-def test_read_unknown_tag_is_an_error(ctx):
+def test_context_file_read_unknown_tag_is_an_error(ctx):
     with pytest.raises(ContextFileError):
         read_discussion(ctx, "r", tag="nope")
 
 
-def test_read_legacy_consumed_entry_is_read_by_step_machine(ctx):
+def test_context_file_read_legacy_consumed_entry_is_read_by_step_machine(ctx):
     ctx.write_text(HEAD + "\n## Hacker (2026-01-01T00:00:00+00:00) - work-abc123\n> old\n<!-- consumed -->\n")
 
     assert entries(ctx)[0].read_by == {"step-machine"}
@@ -250,7 +249,7 @@ def test_read_legacy_consumed_entry_is_read_by_step_machine(ctx):
     assert "old" in read_discussion(ctx, "someone-else", since_last_read=True)
 
 
-def test_read_cli_prints_discussion(ctx):
+def test_context_read_cli_prints_discussion(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
 
     r = run("context_read.py", "--context-file", str(ctx), "--reader", "r")
@@ -258,7 +257,7 @@ def test_read_cli_prints_discussion(ctx):
     assert r.returncode == 0 and "plan" in r.stdout
 
 
-def test_read_cli_missing_file_exits_2(tmp_path):
+def test_context_read_cli_missing_file_exits_2(tmp_path):
     r = run("context_read.py", "--context-file", str(tmp_path / "x.md"), "--reader", "r")
 
     assert r.returncode == 2
@@ -266,11 +265,11 @@ def test_read_cli_missing_file_exits_2(tmp_path):
 
 # --- questions ------------------------------------------------------------
 
-def test_question_none_open_on_empty_discussion(ctx):
+def test_context_file_question_none_open_on_empty_discussion(ctx):
     assert get_open_question(ctx) is None
 
 
-def test_question_open_after_ask_and_text_has_prefix(ctx):
+def test_context_file_question_open_after_ask_and_text_has_prefix(ctx):
     ask_question(ctx, "Researcher-abcdef", "What now?")
 
     q = get_open_question(ctx)
@@ -278,14 +277,14 @@ def test_question_open_after_ask_and_text_has_prefix(ctx):
     assert q.text == "Question for the user: What now?"
 
 
-def test_question_answered_by_later_user_entry(ctx):
+def test_context_file_question_answered_by_later_user_entry(ctx):
     ask_question(ctx, "Researcher-abcdef", "What now?")
     write_entry(ctx, "User", "user-input", "do X")
 
     assert get_open_question(ctx) is None
 
 
-def test_question_two_sequential_questions_second_is_open(ctx):
+def test_context_file_question_two_sequential_questions_second_is_open(ctx):
     ask_question(ctx, "Researcher-abcdef", "first?")
     write_entry(ctx, "User", "user-input", "a")
     ask_question(ctx, "Researcher-abcdef", "second?")
@@ -293,13 +292,13 @@ def test_question_two_sequential_questions_second_is_open(ctx):
     assert get_open_question(ctx).text.endswith("second?")
 
 
-def test_question_not_found_by_phrase_in_other_entries(ctx):
+def test_context_file_question_not_found_by_phrase_in_other_entries(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "Question for the user: not really")
 
     assert get_open_question(ctx) is None
 
 
-def test_get_question_cli_exit_codes_and_json(ctx):
+def test_context_get_question_cli_exit_codes_and_json(ctx):
     none = run("context_get_question.py", "--context-file", str(ctx))
     run("context_ask.py", "--context-file", str(ctx), "--writer", "Researcher-abcdef", stdin="Which one?")
     opened = run("context_get_question.py", "--context-file", str(ctx))
@@ -312,5 +311,5 @@ def test_get_question_cli_exit_codes_and_json(ctx):
     assert answered.returncode == 1
 
 
-def test_get_question_cli_missing_file_exits_2(tmp_path):
+def test_context_get_question_cli_missing_file_exits_2(tmp_path):
     assert run("context_get_question.py", "--context-file", str(tmp_path / "x.md")).returncode == 2
