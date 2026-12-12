@@ -12,6 +12,20 @@ description: Only use when instructed.
 - `--skill` — name of the skill to invoke
 - `--skill-args` — (optional) arguments to pass to the skill
 
+## Fresh spawn or resumed
+
+You run in one of two ways, and your prompt says which:
+
+- **Fresh spawn** (the prompt is the argument list above): you are a new agent with a new
+  `--writer` identity. Your reader identity is that same identity; when `<skill>` reads the
+  context file, it reads the whole history (the default `context_read.py` mode).
+- **Resumed** (a short prompt telling you to run `<skill>` again for a new round): you are the
+  same agent as before and keep the same `--writer` identity, which is also your reader
+  identity. You already know the earlier discussion, so read only what is new, with
+  `context_read.py --reader <writer> --since-last-read`, and apply `<skill>` to this round. If
+  `<skill>` tells you to read the discussion, use that command for the read. Everything else
+  (steps 1 and 2 below, writing with the same identity) is unchanged.
+
 `<skill-dir>` below refers to this skill's own base directory — the "Base directory
 for this skill" path shown when this skill was invoked. Resolve it to that literal
 path; it is not an environment variable.

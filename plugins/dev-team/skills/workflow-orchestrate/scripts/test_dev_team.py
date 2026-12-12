@@ -2465,6 +2465,211 @@ class TestWorkflowAssetReadinessCheckRouting:
         assert sources_reaching_done == ["readiness_check"]
 
 
+# ---------------------------------------------------------------------------
+# Worker reuse: resume vs spawn decisions and registry cleanup
+# ---------------------------------------------------------------------------
+
+DEV_WORKER = "Developer-3f9a1c|agent-dev|developer|refactoring|0"
+RES_WORKER = "Researcher-aaaaaa|agent-res|researcher|researching|0"
+REV_WORKER = "Reviewer-bbbbbb|agent-rev|reviewer|reviewing|0"
+
+
+class TestWorkerReuse:
+    def make_ctx(self, tmp_path, workers=(), cap=None, **kwargs):
+        from dev_team import PipelineContext
+        config = {} if cap is None else {"pipeline": {"worker-resume-cap": cap}}
+        ctx = PipelineContext(work_item_id="ADR-TEST", workers=list(workers),
+                              project_configuration=json.dumps(config), **kwargs)
+        path = tmp_path / "ctx.md"
+        ctx.save(path)
+        return ctx, path
+
+    def fix_actions(self, ctx, path):
+        from dev_team import FixStep
+        return FixStep(ctx, path).get_actions()
+
+    def test_fix_step_resumes_registered_developer(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+
+        [action] = self.fix_actions(ctx, path)
+
+        assert action["worker"] == {"mode": "resume", "identity": "Developer-3f9a1c",
+                                    "agent_id": "agent-dev", "reuse_key": "developer", "step": "fixing"}
+        assert action["writer"] == "Developer"
+
+    def test_fix_step_spawns_with_fresh_identity_when_no_developer_registered(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path)
+
+        [action] = self.fix_actions(ctx, path)
+
+        worker = action["worker"]
+        assert worker["mode"] == "spawn" and "agent_id" not in worker
+        assert worker["reuse_key"] == "developer"
+        import re
+        assert re.fullmatch(r"Developer-[0-9a-f]{6}", worker["identity"])
+
+    def test_fix_step_spawn_identities_differ_between_calls(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path)
+
+        first = self.fix_actions(ctx, path)[0]["worker"]["identity"]
+        second = self.fix_actions(ctx, path)[0]["worker"]["identity"]
+
+        assert first != second
+
+    def test_get_actions_does_not_change_the_registry(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+
+        self.fix_actions(ctx, path)
+
+        assert ctx.workers == [DEV_WORKER]
+
+    def test_fix_pr_step_resumes_registered_developer(self, tmp_path):
+        from dev_team import FixPrStep
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+
+        [action] = FixPrStep(ctx, path).get_actions()
+
+        assert action["worker"]["mode"] == "resume"
+        assert action["worker"]["identity"] == "Developer-3f9a1c"
+        assert action["worker"]["step"] == "fixing_pr"
+
+    def test_research_step_resumes_registered_researcher(self, tmp_path):
+        from dev_team import ResearchStep
+        ctx, path = self.make_ctx(tmp_path, [RES_WORKER])
+
+        [action] = ResearchStep(ctx, path).get_actions()
+
+        assert action["worker"] == {"mode": "resume", "identity": "Researcher-aaaaaa",
+                                    "agent_id": "agent-res", "reuse_key": "researcher", "step": "researching"}
+
+    def test_research_step_spawns_researcher_when_none_registered(self, tmp_path):
+        from dev_team import ResearchStep
+        ctx, path = self.make_ctx(tmp_path)
+
+        [action] = ResearchStep(ctx, path).get_actions()
+
+        assert action["worker"]["mode"] == "spawn"
+        assert action["worker"]["identity"].startswith("Researcher-")
+
+    def test_review_step_resumes_registered_reviewer(self, tmp_path):
+        from dev_team import ReviewStep
+        ctx, path = self.make_ctx(tmp_path, [REV_WORKER])
+
+        [action] = ReviewStep(ctx, path).get_actions()
+
+        assert action["worker"]["mode"] == "resume"
+        assert action["worker"]["identity"] == "Reviewer-bbbbbb"
+
+    def test_review_step_does_not_resume_a_developer_entry(self, tmp_path):
+        from dev_team import ReviewStep
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+
+        [action] = ReviewStep(ctx, path).get_actions()
+
+        assert action["worker"]["mode"] == "spawn"
+
+    def test_refactor_step_spawns_developer_with_reuse_key_so_it_gets_registered(self, tmp_path):
+        from dev_team import RefactorStep
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER], work_summaries=["x"])
+
+        [action] = RefactorStep(ctx, path).get_actions()
+
+        assert action["worker"]["reuse_key"] == "developer"
+        assert action["worker"]["step"] == "refactoring"
+
+    def test_hacker_and_planner_steps_always_spawn_without_reuse_key(self, tmp_path):
+        from dev_team import BuildStep, PlanStep
+        ctx, path = self.make_ctx(tmp_path, ["Hacker-cccccc|agent-h|hacker|building|0",
+                                             "Planner-dddddd|agent-p|planner|planning|0"])
+
+        actions = BuildStep(ctx, path).get_actions() + PlanStep(ctx, path).get_actions()
+
+        assert [a["worker"]["mode"] for a in actions] == ["spawn"] * len(actions)
+        assert all(a["worker"]["reuse_key"] == "" for a in actions)
+        assert actions[0]["worker"]["identity"].startswith("Hacker-")
+
+    def test_readiness_reviewer_always_spawns_even_when_a_reviewer_is_registered(self, tmp_path):
+        from dev_team import ReviewerReadinessCheckStep
+        ctx, path = self.make_ctx(tmp_path, [REV_WORKER])
+
+        [action] = ReviewerReadinessCheckStep(ctx, path).get_actions()
+
+        assert action["worker"]["mode"] == "spawn"
+        assert action["worker"]["reuse_key"] == ""
+
+    def test_script_runner_steps_always_spawn(self, tmp_path):
+        from dev_team import BuildValidationStep
+        ctx, path = self.make_ctx(tmp_path)
+
+        [action] = BuildValidationStep(ctx, path, tmp_path).get_actions()
+
+        assert action["worker"]["mode"] == "spawn"
+        assert action["worker"]["identity"].startswith("Script_Runner-")
+
+    def test_resume_cap_defaults_to_five(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, ["Developer-3f9a1c|agent-dev|developer|fixing|4"])
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "resume"
+
+        ctx, path = self.make_ctx(tmp_path, ["Developer-3f9a1c|agent-dev|developer|fixing|5"])
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "spawn"
+
+    def test_resume_cap_uses_configured_value_given_as_string(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, ["Developer-3f9a1c|agent-dev|developer|fixing|1"], cap="2")
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "resume"
+
+        ctx, path = self.make_ctx(tmp_path, ["Developer-3f9a1c|agent-dev|developer|fixing|2"], cap="2")
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "spawn"
+
+    def test_resume_cap_zero_never_resumes(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER], cap="0")
+
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "spawn"
+
+    @pytest.mark.parametrize("bad", ["lots", "-3", None, ""])
+    def test_resume_cap_invalid_value_falls_back_to_default(self, tmp_path, bad):
+        ctx, path = self.make_ctx(tmp_path, ["Developer-3f9a1c|agent-dev|developer|fixing|4"], cap=bad)
+
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "resume"
+
+    def test_resume_cap_without_project_configuration_uses_default(self, tmp_path):
+        from dev_team import FixStep, PipelineContext
+        ctx = PipelineContext(work_item_id="ADR-TEST", workers=[DEV_WORKER])
+        path = tmp_path / "ctx.md"
+        ctx.save(path)
+
+        assert FixStep(ctx, path).get_actions()[0]["worker"]["mode"] == "resume"
+
+    def test_malformed_registry_entry_is_ignored(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, ["garbage"])
+
+        assert self.fix_actions(ctx, path)[0]["worker"]["mode"] == "spawn"
+
+    def test_latest_registered_worker_for_a_key_wins(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER, "Developer-eeeeee|agent-new|developer|fixing|0"])
+
+        assert self.fix_actions(ctx, path)[0]["worker"]["identity"] == "Developer-eeeeee"
+
+    def test_registry_survives_save_and_load_between_orchestrator_turns(self, tmp_path):
+        from dev_team import FixStep, PipelineContext
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+        ctx.state = "fixing"
+        ctx.save(path)
+
+        reloaded = PipelineContext.load(path)
+
+        assert FixStep(reloaded, path).get_actions()[0]["worker"]["identity"] == "Developer-3f9a1c"
+
+    def test_pipeline_reaching_terminal_state_clears_the_registry(self, tmp_path):
+        from dev_team import DevTeamPipeline, PipelineContext, parse_workflow
+        workflow = parse_workflow(SCRIPTS_DIR.parent / "assets" / "implement-task-plan.md")
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER, REV_WORKER], state="done")
+
+        with pytest.raises(SystemExit):
+            DevTeamPipeline(ctx, path, tmp_path / "logs", workflow).run()
+
+        assert PipelineContext.load(path).workers == []
+
+
 class TestStepDescriptorsUseKnownTags:
     def test_step_descriptors_write_and_read_sections_use_registered_tags(self):
         import re

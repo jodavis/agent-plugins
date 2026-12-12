@@ -17,12 +17,13 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from context_chat import parse_entries
+from context_chat import parse_entries, parse_worker
 from pipeline_context import PipelineContext
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
@@ -309,6 +310,47 @@ def _project_configuration(ctx: "PipelineContext") -> dict:
     if not ctx.project_configuration:
         return {}
     return json.loads(ctx.project_configuration)
+
+
+DEFAULT_WORKER_RESUME_CAP = 5
+
+
+def _worker_resume_cap(ctx: "PipelineContext") -> int:
+    """`pipeline.worker-resume-cap` from the project configuration: how many times one worker
+    is resumed before a fresh one replaces it. Default 5; 0 means never resume. Plain scalars
+    arrive as strings (see merge_config.py), so parse with a fallback to the default."""
+    pipeline = _project_configuration(ctx).get("pipeline") or {}
+    try:
+        cap = int(pipeline.get("worker-resume-cap", DEFAULT_WORKER_RESUME_CAP))
+    except (TypeError, ValueError):
+        return DEFAULT_WORKER_RESUME_CAP
+    return cap if cap >= 0 else DEFAULT_WORKER_RESUME_CAP
+
+
+def _registered_worker(ctx: "PipelineContext", reuse_key: str) -> dict | None:
+    """The most recently registered worker with `reuse_key`, skipping malformed entries."""
+    found = None
+    for text in ctx.workers:
+        try:
+            worker = parse_worker(text)
+        except ValueError:
+            continue
+        if worker["reuse_key"] == reuse_key:
+            found = worker
+    return found
+
+
+def _worker(ctx: "PipelineContext", writer: str, reuse_key: str, step: str) -> dict:
+    """The `worker` object for a spawn_agent/run_script descriptor: resume the registered worker
+    for `reuse_key` (empty = never reused) while it is under the resume cap, else spawn a fresh
+    one with a new writer identity. Only emits; the registry is changed by context_workers.py."""
+    if reuse_key:
+        registered = _registered_worker(ctx, reuse_key)
+        if registered is not None and registered["resumes"] < _worker_resume_cap(ctx):
+            return {"mode": "resume", "identity": registered["identity"],
+                    "agent_id": registered["agent_id"], "reuse_key": reuse_key, "step": step}
+    return {"mode": "spawn", "identity": f"{writer}-{uuid.uuid4().hex[:6]}",
+            "reuse_key": reuse_key, "step": step}
 
 
 def _resolve_validation_script(config: dict, repo_root: Path) -> str | None:
@@ -601,6 +643,7 @@ class ResearchStep(Step):
             "args": ctx.work_item_id,
             "read_sections": ["invocation", "spec-feedback"],
             "writer": "Researcher", "topic": "spec-research",
+            "worker": _worker(self._ctx, "Researcher", "researcher", self.handles),
             "result_format": "located | generated | needs_input",
         }
 
@@ -684,6 +727,7 @@ class PrepareWorkspaceStep(Step):
             "args": ctx.work_item_id,
             "read_sections": ["invocation"],
             "writer": "Planner", "topic": "workspace-setup",
+            "worker": _worker(self._ctx, "Planner", "", self.handles),
             "result_format": "successful",
         }]
 
@@ -722,6 +766,7 @@ class PlanStep(Step):
             "args": f"{ctx.work_item_id} {ctx.spec_path}",
             "read_sections": [],
             "writer": "Planner", "topic": "brief",
+            "worker": _worker(self._ctx, "Planner", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -761,6 +806,7 @@ class BuildStep(Step):
             "context_file": str(self._context_path),
             "read_sections": ["brief"],
             "writer": "Hacker", "topic": "work",
+            "worker": _worker(self._ctx, "Hacker", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -801,6 +847,7 @@ class RefactorStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": "Developer", "topic": "refactor-summary",
+            "worker": _worker(self._ctx, "Developer", "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -846,6 +893,7 @@ class ValidateStep(Step):
             "command": validate_command,
             "log_file": str(log_path),
             "writer": "Script_Runner", "topic": "validate-result",
+            "worker": _worker(self._ctx, "Script_Runner", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -919,6 +967,7 @@ class CreatePrStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": "Hacker", "topic": "pr-url",
+            "worker": _worker(self._ctx, "Hacker", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -965,6 +1014,7 @@ class ReviewStep(Step):
             "context_file": str(self._context_path),
             "read_sections": ["brief"],
             "writer": "Reviewer", "topic": "review-notes",
+            "worker": _worker(self._ctx, "Reviewer", "reviewer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -1031,6 +1081,7 @@ class ReviewerReadinessCheckStep(Step):
             "context_file": str(self._context_path),
             "read_sections": ["brief"],
             "writer": "Reviewer", "topic": "readiness-review",
+            "worker": _worker(self._ctx, "Reviewer", "", "readiness_check"),
             "result_format": "success | failed",
         }]
 
@@ -1071,6 +1122,7 @@ class BuildValidationStep(Step):
             "command": command,
             "log_file": str(log_path),
             "writer": "Script_Runner", "topic": "readiness-build",
+            "worker": _worker(self._ctx, "Script_Runner", "", "readiness_check"),
             "result_format": "success | failed",
         }]
 
@@ -1193,6 +1245,7 @@ class FixStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": writer, "topic": topic,
+            "worker": _worker(self._ctx, writer, "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -1255,6 +1308,7 @@ class FixPrStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": writer, "topic": topic,
+            "worker": _worker(self._ctx, writer, "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -1467,6 +1521,10 @@ class DevTeamPipeline:
                     exit_with_actions([_troubleshooter_descriptor(
                         "review_loop", self.context_path, self.ctx
                     )])
+
+        if self.ctx.workers:
+            self.ctx.workers = []
+            self.ctx.save(self.context_path)
 
         if self.machine.state == "done":
             exit_with_actions([{

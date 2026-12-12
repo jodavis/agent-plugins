@@ -136,3 +136,23 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    **unconditionally and immediately, in the same turn** — never pause here to ask the user whether
    to proceed, no matter what the `next:` text names (pushing, creating a PR, posting a review, 
    anything else). Repeat from 1.
+
+## Worker reuse
+
+Resuming workers is the orchestrator's job, not yours: `dev_team.py` decides for each step whether
+to resume a registered worker or spawn a new one (`item.worker.mode`), and the orchestrator
+carries it out. The orchestrator agent has the `SendMessage` tool and resumes the worker itself,
+so this skill needs no extra handling: you still only classify its response and send `continue`.
+
+Mechanism choice: `SendMessage` in the orchestrator's own tools, rather than a `resume: open`
+response shape that hands the resume to this top-level skill. It keeps one decision-maker (the
+step machine) and one dispatcher (the orchestrator), and adds no new response shape for the
+orchestrator (a haiku model) to emit. It was not verified empirically that a subagent can message
+a worker it spawned. The design covers that: when a resume fails for any reason (no such tool, an
+agent ID that is no longer valid, a restarted session), the orchestrator spawns a fresh worker
+and replaces the registry entry, so the worst case is today's behavior, spawning every time. If
+you see the orchestrator log repeated resume failures, the fallback to a top-level resume is the
+next step; see `_doc_ChatStyleContextFile.md`.
+
+The reuse rules per role, the registry, and the fallback are in
+`references/orchestration-loop.md` ("Worker reuse") and `_doc_ChatStyleContextFile.md`.

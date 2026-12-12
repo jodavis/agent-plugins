@@ -40,6 +40,9 @@ testing:
 concurrency:
   max-parallel-tasks: 1
 
+pipeline:
+  worker-resume-cap: 5
+
 attribution:
   enabled: true
   user: null

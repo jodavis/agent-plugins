@@ -162,6 +162,19 @@ Defaults to `true`.
 Set to `false` for a project that doesn't want new commits appearing mid-review — the sub-reviewer
 still reports the same coverage gaps as findings, it just never writes a file.
 
+### `pipeline.worker-resume-cap` — integer
+
+How many times the dev-team pipeline resumes one worker (same conversation, same reader identity)
+before spawning a fresh one in its place. Read by `dev_team.py` when it decides, for each
+Developer, Researcher or Reviewer step, whether to resume or spawn. Defaults to `5`; `0` means
+never resume (every step spawns fresh). A value that is not a non-negative integer falls back
+to `5`. Like every plain scalar, it arrives as a string.
+
+```yaml
+pipeline:
+  worker-resume-cap: 3
+```
+
 ### `attribution` — `enabled` (boolean) and `user` (string, or `null`)
 
 Controls the "Written by `<model>`" line that `message-attribution` appends to commit messages,

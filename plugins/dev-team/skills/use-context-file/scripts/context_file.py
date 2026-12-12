@@ -16,6 +16,7 @@ if str(CHAT_SCRIPTS_DIR) not in sys.path:
 from context_chat import (  # noqa: E402
     Entry, MEMBERS, TAGS, atomic_write, check_identity, file_lock, format_entry_obj, new_id,
     now_timestamp, open_question, parse_entries, render_file, split_head, writer_member,
+    format_worker, parse_worker, read_workers, write_workers,
 )
 
 QUESTION_PREFIX = "Question for the user:"
@@ -58,6 +59,8 @@ def write_entry(path, writer: str, topic: str, message: str, new_entry: bool = F
         raise ContextFileError("empty message")
     with file_lock(path):
         head, entries = _load(path)
+        # The writer's own marker follows its write only if it had read everything before it.
+        had_read_all = all(writer in e.read_by for e in entries)
         last = entries[-1] if entries else None
         if (not new_entry and last is not None and last.tag == topic
                 and (last.writer or last.name) == writer):
@@ -67,8 +70,89 @@ def write_entry(path, writer: str, topic: str, message: str, new_entry: bool = F
         else:
             result = Entry(member, now_timestamp(), new_id(topic), message, writer=writer)
             entries.append(result)
+        if had_read_all:
+            result.read_by.add(writer)
         atomic_write(path, render_file(head, entries))
     return result
+
+
+def _update_workers(path, change):
+    """Apply `change(workers: list[str]) -> result` to the frontmatter registry under the lock."""
+    with file_lock(path):
+        head, entries = _load(path)
+        workers = read_workers(head)
+        result = _worker_error(change, workers)
+        atomic_write(path, render_file(write_workers(head, workers), entries))
+    return result
+
+
+def _worker_error(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as e:
+        raise ContextFileError(str(e)) from None
+
+
+def register_worker(path, identity: str, agent_id: str, reuse_key: str, step: str) -> str:
+    """Add a worker (resume count 0); an entry with the same identity is replaced."""
+    line = _worker_error(format_worker, identity, agent_id, reuse_key, step)
+
+    def change(workers):
+        workers[:] = [w for w in workers if parse_worker(w)["identity"] != identity]
+        workers.append(line)
+        return line
+    return _update_workers(path, change)
+
+
+def lookup_worker(path, reuse_key: str) -> dict | None:
+    """The most recently registered worker for `reuse_key`, or None."""
+    head, _ = _load(path)
+    found = None
+    for w in read_workers(head):
+        parsed = _worker_error(parse_worker, w)
+        if parsed["reuse_key"] == reuse_key:
+            found = parsed
+    return found
+
+
+def remove_worker(path, identity: str) -> bool:
+    _worker_error(check_identity, identity, "identity")
+
+    def change(workers):
+        kept = [w for w in workers if parse_worker(w)["identity"] != identity]
+        removed = len(kept) != len(workers)
+        workers[:] = kept
+        return removed
+    return _update_workers(path, change)
+
+
+def replace_worker(path, old_identity: str, identity: str, agent_id: str, reuse_key: str,
+                   step: str) -> str:
+    """Remove `old_identity`'s entry and register the new worker, in one locked update."""
+    _worker_error(check_identity, old_identity, "identity")
+    line = _worker_error(format_worker, identity, agent_id, reuse_key, step)
+
+    def change(workers):
+        workers[:] = [w for w in workers
+                      if parse_worker(w)["identity"] not in (old_identity, identity)]
+        workers.append(line)
+        return line
+    return _update_workers(path, change)
+
+
+def bump_worker(path, identity: str) -> int:
+    """Count one successful resume of `identity`; returns the new count."""
+    _worker_error(check_identity, identity, "identity")
+
+    def change(workers):
+        for i, w in enumerate(workers):
+            p = parse_worker(w)
+            if p["identity"] == identity:
+                p["resumes"] += 1
+                workers[i] = format_worker(**p)
+                return p["resumes"]
+        raise ContextFileError(f"no registered worker {identity!r}")
+    return _update_workers(path, change)
 
 
 def ask_question(path, writer: str, question: str) -> Entry:

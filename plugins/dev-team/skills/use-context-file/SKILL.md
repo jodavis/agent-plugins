@@ -75,7 +75,7 @@ python3 "<skill-dir>/scripts/context_read.py" --context-file <context-file> --re
 |---|---|
 | `--reader` | Your reader identity: your own unique writer identity (e.g. `Developer-3f9a1c`) if you are a spawned agent; `top-level` for the agent talking to the user; `orchestrator` for the orchestrator. `step-machine` is reserved for `dev_team.py` |
 | (default mode) | The full discussion, with a `--- new entries below ---` line before the first entry you have not read; marks nothing. Use this when you start fresh: you still get the whole history |
-| `--since-last-read` | Only entries you have not read yet, then marks them read for you. Use this only if you persist between calls (a resumed agent, the top-level agent, the orchestrator). Takes the lock |
+| `--since-last-read` | Only entries you have not read yet, then marks them read for you. Use this only if you persist between calls: a **resumed worker** (the pipeline resumes a Developer, Researcher or Reviewer for later rounds, see "Worker registry" below), the top-level agent, the orchestrator. A freshly spawned worker uses the default mode for its first read. Takes the lock |
 | `--include-frontmatter` | Also print the YAML frontmatter |
 | `--include-config` | Also print the Project Configuration section. Use this instead of reading the file for the configuration |
 | `--tag <tag>` | Only entries with this tag (e.g. `brief`, `work`, `review-notes`) |
@@ -160,6 +160,10 @@ Rules:
   is appended to that entry; otherwise it starts a new entry. So several writes in a row about one
   activity make one entry, and a different agent or activity always starts its own. Appending
   clears that entry's read markers, so every reader (including the step machine) sees it as new.
+- After your write, the entry you wrote (or appended to) is marked read by your own writer
+  identity, but only if you had read every earlier entry. If anything before it is unread by you,
+  nothing is marked, so a resumed worker's next `--since-last-read` still shows what it missed.
+  Other readers' markers are never touched by this rule.
 - Write the whole deliverable in one call when you can; never edit or delete an earlier entry.
 - Never write to the file with `Edit` or `Write` except for frontmatter fields (below). A frontmatter
   edit is not locked: do it only for the fields your skill owns.
@@ -201,6 +205,28 @@ MSG
 
 and resumes the orchestrator with `continue`. A subagent never writes `User` entries: only the
 top-level agent, quoting the user.
+
+## Worker registry
+
+The frontmatter `workers:` list records the live, resumable workers, one flat string each:
+`<identity>|<agent-id>|<reuse-key>|<step>|<resumes>` (for example
+`Developer-3f9a1c|a1b2c3|developer|fixing|2`). `dev_team.py` reads it to decide whether a step
+resumes an existing worker or spawns a new one. Only the orchestrator changes it, with the script
+below (never by hand: it takes the lock and replaces the file atomically):
+
+```bash
+python3 "<skill-dir>/scripts/context_workers.py" --context-file <context-file> <command> ...
+```
+
+| Command | Arguments | Effect |
+|---|---|---|
+| `register` | `--identity --agent-id --reuse-key --step` | Add a worker (resume count 0); the same identity replaces its entry |
+| `lookup` | `--reuse-key` | Print the latest entry for that key as JSON; exit 1 if none |
+| `replace` | `--old-identity --identity --agent-id --reuse-key --step` | Drop the old entry and register the new worker |
+| `remove` | `--identity` | Delete the entry; exit 1 if it was not registered |
+| `bump` | `--identity` | Count one successful resume; prints the new count |
+
+Exit 2 means bad arguments (message on stderr). You, as a worker, never call this script.
 
 ## Updating frontmatter fields
 
