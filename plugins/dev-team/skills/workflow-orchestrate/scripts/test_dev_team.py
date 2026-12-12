@@ -1359,15 +1359,6 @@ class TestCreatePrStep:
         assert len(actions) == 1
         assert actions[0]["skill"] == "create-pr-from-context"
 
-    def test_create_pr_step_get_actions_falls_back_to_legacy_pr_url_section(self, tmp_path):
-        from dev_team import CreatePrStep
-        ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
-        with context_path.open("a", encoding="utf-8") as f:
-            f.write('\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/9"}\n')
-        step = CreatePrStep(ctx, context_path)
-
-        assert step.get_actions() == []
-
     def test_get_actions_returns_empty_when_pr_url_already_set(self, tmp_path):
         """Recovery re-entry: pr_url already in context — inline step."""
         from dev_team import CreatePrStep
@@ -1391,12 +1382,14 @@ class TestCreatePrStep:
         assert trigger == "pr_created"
 
     def test_handle_results_extracts_pr_url_from_section(self, tmp_path):
-        """Normal dispatch: agent writes PR URL section; handle_results extracts it."""
+        """Normal dispatch: agent writes the pr-url entry; handle_results extracts it."""
+        from context_chat import format_entry
         from dev_team import CreatePrStep
         ctx, context_path = self._make_ctx(tmp_path)
         # Simulate agent writing the PR URL section as JSON (standardized format)
         text = context_path.read_text(encoding="utf-8")
-        text += '\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/42"}\n'
+        text += "\n" + format_entry("Hacker", "2026-01-01T00:00:00+00:00", "pr-url-abc123",
+                                 '{"pr_url": "https://github.com/org/repo/pull/42"}')
         context_path.write_text(text, encoding="utf-8")
 
         step = CreatePrStep(ctx, context_path)
@@ -1409,13 +1402,15 @@ class TestCreatePrStep:
         URL" section must not re-dispatch create-pr-from-context a second time, even
         though ctx.pr_url itself is still unset at that point (handle_results() is the
         only thing that ever sets it, and it hasn't run yet on this re-entry)."""
+        from context_chat import format_entry
         from dev_team import CreatePrStep
         ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
         # Simulate the write script having already written the agent's
         #  "PR URL" deliverable onto disk before this invocation, exactly as
         # happens on the orchestration-loop re-entry after create-pr-from-context runs.
         text = context_path.read_text(encoding="utf-8")
-        text += '\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/42"}\n'
+        text += "\n" + format_entry("Hacker", "2026-01-01T00:00:00+00:00", "pr-url-abc123",
+                                 '{"pr_url": "https://github.com/org/repo/pull/42"}')
         context_path.write_text(text, encoding="utf-8")
 
         step = CreatePrStep(ctx, context_path)
