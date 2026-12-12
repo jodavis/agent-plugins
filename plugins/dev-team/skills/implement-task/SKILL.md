@@ -152,8 +152,8 @@ Feature file path(s) and scenario title(s) for all new or modified Gherkin scena
 Any ambiguity notes recorded while implementing a component (declared or ad hoc) or during this
 skill's own step 6 triage, for human review after the fact. Omit this section if there are none.
 
-Use the `write-scratch-deliverable` skill to write this summary in place of returning it as chat
-text.
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
+to write this summary in place of returning it as chat text.
 
 ## Skills
 

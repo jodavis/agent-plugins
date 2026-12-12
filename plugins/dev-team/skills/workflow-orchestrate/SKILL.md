@@ -85,7 +85,7 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
 
 1. **Classify** its latest response:
    - Starts with `done: pipeline` → **terminal**.
-   - Doesn't match the terse `done: ... — next: ...` shape and poses a question → **question**.
+   - Starts with `question: open` → **question**.
    - Any other unexpected shape (a full-detail report that isn't a question) → **terminal**
      (treat as a failure).
    - Otherwise (`done: ... — next: ...`) → **routine**.
@@ -108,10 +108,27 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
    reporting). Stop following this procedure for this task.
 3. **Question:** this includes the `researching` step asking the user to approve a spec the
-   Researcher generated. Show the question as-is, including the spec's path, so the user can
-   open it. Get it in front of a human — directly, if that's you right now, or by whatever
-   means your own instructions use — then `SendMessage(to: <this task's agent id>, message: <the
-   answer>)` once you have one, and repeat from 1.
+   Researcher generated. Read the open question straight from the context file (the orchestrator
+   does not relay it):
+   ```bash
+   python3 <skill-dir>/../use-context-file/scripts/context_get_question.py --context-file <context_file>
+   ```
+   It prints `{"id": ..., "question": ...}`. Show the question as-is, including the spec's path,
+   so the user can open it. Get it in front of a human — directly, if that's you right now, or by
+   whatever means your own instructions use. Once you have the answer, record it yourself, in the
+   user's own words (verbatim), as the `User`:
+   ```bash
+   python3 <skill-dir>/../use-context-file/scripts/context_write.py --context-file <context_file> \
+     --writer User --topic user-input <<'MSG'
+   <the user's answer, verbatim>
+   MSG
+   ```
+   Then `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat from 1. Never
+   have a subagent (including the orchestrator) write the user's answer: a subagent recording
+   words for the user is blocked by the permission check, whereas you quoting the user is not. This
+   applies even if the answer is literally `continue`. If `context_get_question.py` exits 1 (no
+   open question), treat the response as unexpected and report it. Read other context-file
+   content only with `context_read.py --reader top-level --since-last-read`.
 4. **Routine:** briefly summarize the orchestrator's `done: ... — next: ...` line for the user -
    one line, no expansion, no speculation about what's happening or why. This is a step-level
    status ping, not a report; save actual explanation for the Terminal and Question cases above,

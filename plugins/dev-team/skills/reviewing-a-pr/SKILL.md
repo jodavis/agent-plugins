@@ -144,5 +144,5 @@ block or trailing text:
 Use `"approved"` if no finding has severity `blocker` or `high` with confidence `medium` or
 `high`; `"changes_requested"` otherwise. Always include the PR URL.
 
-Use the `write-scratch-deliverable` skill to write the summary and JSON object together in place
-of returning them as chat text.
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
+to write the summary and JSON object together in place of returning them as chat text.

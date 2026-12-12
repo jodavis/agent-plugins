@@ -34,10 +34,22 @@ The context file body is a discussion between the team members (User, Researcher
 Developer, Reviewer, Script Runner). Read it as the project's chat history. Each entry looks like:
 
 ```
-## <MemberName> (<DateTime>) - <tag>-<id>
+## <MemberName> (<DateTime>) - <tag>-<id> [<writer identity>]
 > every line of the response is block-quoted,
 > including blank lines (a bare `>`).
+<!-- read: reader-one, reader-two -->
 ```
+
+The `[<writer identity>]` (e.g. `[Developer-3f9a1c]`) is the unique identity of the agent that
+wrote the entry; two Developer instances have different identities. The optional `<!-- read: ... -->`
+line lists the readers that have read the entry (the step machine is `step-machine`); a legacy
+`<!-- consumed -->` line means "read by step-machine". It is bookkeeping, the entry is still history.
+
+Writer and reader identities may contain only letters, digits, `_`, `-` and `.` (no spaces, commas
+or newlines), starting with a letter or digit; the scripts reject anything else with exit 2.
+
+**Never read the discussion by opening the file.** Use the read script (rules below), which leaves
+out the frontmatter and the Project Configuration JSON unless you ask for them.
 
 The first `User` entry (tag `invocation`) is the verbatim text the user typed to invoke the
 command that started this workflow — e.g. `/implement feature 1 from xyz_spec.md, using the
@@ -47,11 +59,28 @@ on your own skill's default role instructions, and treat them as superseding bot
 conflict** — e.g. an instruction there to skip work-item updates overrides a skill's own default
 step that would otherwise create or update one. Later `User` entries (feedback, answers) are the
 latest word and win over earlier agent entries. This applies to every skill and agent that reads
-this context file, not just this one. An entry followed by `<!-- consumed -->` was already acted
-on by the step machine; it is still history.
+this context file, not just this one.
 
 Context files from older runs may hold `<!-- section:Name -->` blocks instead; `dev_team.py`
 converts them to entries the next time it saves.
+
+### The read script
+
+```bash
+python3 "<skill-dir>/scripts/context_read.py" --context-file <context-file> --reader <identity> \
+  [--since-last-read] [--include-frontmatter] [--include-config] [--tag <tag>]
+```
+
+| Argument | Meaning |
+|---|---|
+| `--reader` | Your reader identity: your own unique writer identity (e.g. `Developer-3f9a1c`) if you are a spawned agent; `top-level` for the agent talking to the user; `orchestrator` for the orchestrator. `step-machine` is reserved for `dev_team.py` |
+| (default mode) | The full discussion, with a `--- new entries below ---` line before the first entry you have not read; marks nothing. Use this when you start fresh: you still get the whole history |
+| `--since-last-read` | Only entries you have not read yet, then marks them read for you. Use this only if you persist between calls (a resumed agent, the top-level agent, the orchestrator). Takes the lock |
+| `--include-frontmatter` | Also print the YAML frontmatter |
+| `--include-config` | Also print the Project Configuration section. Use this instead of reading the file for the configuration |
+| `--tag <tag>` | Only entries with this tag (e.g. `brief`, `work`, `review-notes`) |
+
+Appending to an entry clears its read markers, so an extended entry reads as unread again.
 
 Read `<context-file>` and extract these YAML frontmatter fields:
 
@@ -104,25 +133,75 @@ working branch exists, and only reads the repo.
 The context file also carries a `<!-- section:Project Configuration -->` body section: the full merged project
 configuration (the same JSON `get-project-configuration` returns), computed once at the start
 of the pipeline workflow. If this section exists, do not use the `get-project-configuration`
-skill again, instead read it from the context file.
+skill again; read it with `context_read.py --include-config`.
 
 ## Writing to the context file
 
-Report to your teammates by adding a chat entry, never by editing an earlier one. Pipeline
-agents do this through `write-scratch-deliverable` (the scratch file is appended as an entry by
-`dev_team.py`). When writing directly, use `Edit` to append, after the last line of the file:
+Report to your teammates by adding a chat entry, never by editing the file by hand. Use the write
+script; it takes the file lock and replaces the file atomically, so parallel agents never lose
+each other's entries:
 
-```
-## <YourMemberName> (<ISO DateTime with timezone>) - <tag>-<short id>
-> every line of what you are reporting,
->
-> block-quoted, blank lines as a bare `>`
+```bash
+python3 "<skill-dir>/scripts/context_write.py" --context-file <context-file> \
+  --writer <writer identity> --topic <topic> <<'MSG'
+<what you are reporting, as a progress report to the rest of the team>
+MSG
 ```
 
-Phrase it as a progress report to the rest of the team. Always use `Edit`, never `Write` —
-concurrent agents may share this file. The `Project Configuration` section stays right after the
-frontmatter, ahead of the discussion; do not move it.
+| Argument | Meaning |
+|---|---|
+| `--writer` | Your unique identity: `<AgentType>-<6 hex>`, e.g. `Developer-3f9a1c` (use `_` for spaces: `Script_Runner-3f9a1c`). The type must be a team member (User, Researcher, Planner, Hacker, Developer, Reviewer, Script Runner, Orchestrator). When you are spawned by `workflow-worker` or `workflow-script`, use the identity you were given; keep using the same one for the whole run |
+| `--topic` | The activity ID (the entry tag): `spec-research`, `workspace-setup`, `brief`, `work`, `refactor-summary`, `review-notes`, `readiness-research`, `readiness-review`, `readiness-build`, `validate-result`, `pr-url`, `logs`, `last-failure`, `user-input`, `question`. Unknown topics are rejected |
+| stdin | The message |
+
+Rules:
+
+- If the last entry in the discussion has the same writer identity and the same topic, your message
+  is appended to that entry; otherwise it starts a new entry. So several writes in a row about one
+  activity make one entry, and a different agent or activity always starts its own. Appending
+  clears that entry's read markers, so every reader (including the step machine) sees it as new.
+- Write the whole deliverable in one call when you can; never edit or delete an earlier entry.
+- Never write to the file with `Edit` or `Write` except for frontmatter fields (below). A frontmatter
+  edit is not locked: do it only for the fields your skill owns.
+- The script prints the entry ID and exits 0. Exit 2 means the arguments or file were bad (message
+  on stderr): fix and retry, never skip the write.
+
+## Asking the user a question
+
+An agent that cannot continue without the user writes the question; it never asks in chat:
+
+```bash
+python3 "<skill-dir>/scripts/context_ask.py" --context-file <context-file> --writer <identity> <<'Q'
+<the question>
+Q
+```
+
+This writes a `question`-tagged entry whose text starts with `Question for the user:`. A question
+is open until a `User` entry comes after it. Always find questions by the `question` tag (the get
+script), never by searching for the phrase. Each question is its own entry, even when the same
+agent asks twice in a row.
+
+The top-level agent (the one talking to the user) reads the open question without reading the whole
+file:
+
+```bash
+python3 "<skill-dir>/scripts/context_get_question.py" --context-file <context-file>
+```
+
+It prints `{"id": ..., "question": ...}` and exits 0 when a question is open; it prints nothing and
+exits 1 when none is. The top-level agent shows the question to the user, then records the answer in
+the user's own words (verbatim) as the `User`:
+
+```bash
+python3 "<skill-dir>/scripts/context_write.py" --context-file <context-file> \
+  --writer User --topic user-input <<'MSG'
+<the user's reply, verbatim>
+MSG
+```
+
+and resumes the orchestrator with `continue`. A subagent never writes `User` entries: only the
+top-level agent, quoting the user.
 
 ## Updating frontmatter fields
 
-Use `Edit` to update the existing `field: value` line in the YAML frontmatter block.
+Frontmatter is outside the scripts. Use `Edit` to update the existing `field: value` line in the YAML frontmatter block.

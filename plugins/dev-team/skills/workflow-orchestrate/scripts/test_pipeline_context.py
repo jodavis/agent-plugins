@@ -495,7 +495,7 @@ class TestPipelineContextChatEntries:
         again = PipelineContext.load(path)
         assert again.spec_research == ""
         assert "> {}" in path.read_text(encoding="utf-8")
-        assert "<!-- consumed -->" in path.read_text(encoding="utf-8")
+        assert "<!-- read: step-machine -->" in path.read_text(encoding="utf-8")
 
     def test_save_after_replacing_field_appends_new_entry_and_keeps_old_one(self, tmp_path):
         from context_chat import parse_entries
@@ -601,3 +601,66 @@ def test_pipeline_context_save_trailing_newline_on_unchanged_field_does_not_dupl
 
     reloaded = PipelineContext.load(path)
     assert len([e for e in reloaded.entries if e.tag == "brief"]) == 1
+
+
+class TestSaveMergesScriptWrites:
+    def test_save_rederives_fields_from_entries_written_to_disk_since_load(self, tmp_path):
+        from context_chat import format_entry
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", spec_research="{}").save(path)
+        loaded = PipelineContext.load(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n" + format_entry("User", "2026-01-01T00:00:00+00:00", "user-input-abc123", "late reply"))
+        loaded.state = "researching"
+
+        loaded.save(path)
+
+        assert loaded.user_input == "late reply"
+
+    def test_save_keeps_entries_appended_to_disk_since_load(self, tmp_path):
+        from context_chat import format_entry, parse_entries
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", spec_research="{}").save(path)
+        loaded = PipelineContext.load(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n" + format_entry("User", "2026-01-01T00:00:00+00:00", "user-input-abc123", "late reply"))
+        loaded.state = "researching"
+        loaded.save(path)
+        texts = [e.text for e in parse_entries(path.read_text(encoding="utf-8"))]
+        assert "late reply" in texts
+
+    def test_save_preserves_other_readers_markers_and_writer(self, tmp_path):
+        from context_chat import format_entry, parse_entries
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST").save(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n" + format_entry("Developer", "2026-01-01T00:00:00+00:00", "work-aaaaaa", "done",
+                                        writer="Developer-3f9a1c", read_by={"top-level"}))
+        PipelineContext.load(path).save(path)
+        entry = parse_entries(path.read_text(encoding="utf-8"))[-1]
+        assert entry.writer == "Developer-3f9a1c"
+        assert entry.read_by == {"top-level"}
+
+    def test_save_does_not_apply_stale_consumed_marker_to_changed_text(self, tmp_path):
+        from context_chat import format_entry, parse_entries
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST").save(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n" + format_entry("Reviewer", "2026-01-01T00:00:00+00:00", "review-notes-aaaaaa", "v1"))
+        loaded = PipelineContext.load(path)
+        loaded.review_notes = ""  # consumes the entry
+        text = path.read_text(encoding="utf-8").replace("> v1", "> v1\n>\n> v2")
+        path.write_text(text, encoding="utf-8")
+        loaded.save(path)
+        assert parse_entries(path.read_text(encoding="utf-8"))[-1].consumed is False
+
+    def test_open_question_reflects_entries(self, tmp_path):
+        from pipeline_context import PipelineContext
+        ctx = PipelineContext(work_item_id="ADR-TEST")
+        assert ctx.open_question() is None
+        ctx._append("question", "Question for the user:\nwhy?")
+        assert ctx.open_question().text.endswith("why?")

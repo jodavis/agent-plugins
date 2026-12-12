@@ -85,5 +85,5 @@ block or trailing text:
 
 {"status": "approved|changes_requested", "pr_url": "https://github.com/..."}
 
-Use the `write-scratch-deliverable` skill to write the summary and JSON object together in place
-of returning them as chat text.
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
+to write the summary and JSON object together in place of returning them as chat text.

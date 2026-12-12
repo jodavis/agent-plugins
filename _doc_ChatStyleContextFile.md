@@ -9,18 +9,19 @@ Summary: The dev-team context file is frontmatter, a Project Configuration secti
 3. The discussion: one entry per response, in the order they were ingested.
 
 ```
-## <TeamMemberName> (<DateTime>) - <tag>-<id>
+## <TeamMemberName> (<DateTime>) - <tag>-<id> [<writer identity>]
 > Every line of the response is block-quoted,
 >
 > blank lines included (a bare `>`).
-<!-- consumed -->
+<!-- read: reader-one, reader-two -->
 ```
 
 - `<TeamMemberName>`: `User`, `Researcher`, `Planner`, `Hacker`, `Developer`, `Reviewer`, `Script Runner` (and `Orchestrator` for failure notes the step machine itself records).
 - `<DateTime>`: ISO 8601 with a timezone, set when the response was ingested.
-- `<id>`: generated at ingestion as `<tag>-<6 hex>`. Agents are never passed an ID.
+- `<id>`: generated at write time as `<tag>-<6 hex>`. Agents are never passed an ID.
+- `[<writer identity>]`: optional; the unique identity of the writer, `<AgentType>-<6 hex>` (e.g. `Developer-3f9a1c`). Two Developer instances have different identities. The identity is how the write script decides to append (below). Entries without it (legacy, step machine) have none.
 - An entry starts at its header and ends at the first line that is not block-quoted. Text outside entries is ignored.
-- The optional `<!-- consumed -->` line directly after an entry means the step machine has acted on it. It stays as history.
+- The optional `<!-- read: a, b -->` line directly after an entry lists the readers that have read it, one marker per reader identity. The step machine is the reader `step-machine`; its "latest unconsumed entry" lookups mean "latest entry `step-machine` has not read". A legacy `<!-- consumed -->` line loads as `read: step-machine`. Appending to an entry clears its markers.
 - The `User` entries take priority over every other entry.
 
 ## Step marker tags
@@ -39,11 +40,15 @@ One member can write several kinds of output, so the ID prefix is a tag that say
 | `validate-result`, `readiness-build`, `logs` | Script Runner | Script results and log links |
 | `last-failure` | Orchestrator | Why the previous attempt failed |
 | `pr-url` | Hacker | The created PR |
+| `question` | Orchestrator, or whoever asks | A question for the user, text starting `Question for the user:` |
 
 ## Writing and reading
 
-- Agents still write one scratch file, `.pending/<work-item-id>__<Member>[__<tag>].md` (spaces in the member name become `_`), through `write-scratch-deliverable`. `--write-section` is that `<Member>[__<tag>]` value.
-- `merge_pending_deliverables()` in `dev_team.py` appends each scratch file as an entry. Nothing is ever overwritten.
+- Everything reads and writes the discussion through four scripts in `skills/use-context-file/scripts/` (rules in that skill's `SKILL.md`), built on the one parser/formatter, `context_chat.py`. The `.pending/` scratch files, `merge_pending_deliverables()` and `write-scratch-deliverable` are gone.
+- `context_write.py --writer <identity> --topic <tag>`: if the last entry has the same writer identity and the same topic, the message is appended to it (clearing its read markers); otherwise it starts a new entry. Takes an exclusive `flock` on `<file>.lock` (bounded wait) and replaces the file atomically (temp file + `os.replace`), because `readiness_check` runs agents in parallel. `PipelineContext.save()` takes the same lock and merges in entries and read markers other writers added since its `load()`.
+- `context_read.py --reader <identity>`: the discussion without frontmatter or Project Configuration (`--include-frontmatter`, `--include-config` to ask). Default mode: the full history with a `--- new entries below ---` line before the first entry this reader has not read; marks nothing. `--since-last-read`: only unread entries, marked read under the lock, for readers that persist between calls (the top-level agent `top-level`, the orchestrator `orchestrator`). `--tag` filters.
+- `context_ask.py` writes a `question` entry; `context_get_question.py` prints the open one (open = no `User` entry after it; found by tag, never by phrase), exit 1 if none. The top-level agent reads the question that way, records the user's verbatim answer with `context_write.py --writer User --topic user-input`, and resumes the orchestrator with `continue`. A subagent never records the user's answer: the permission check blocks that as undermining oversight, while the top-level agent quoting the user is legitimate.
+- Agent reuse: not restored. Git history shows no earlier worker-reuse mechanism; the orchestrator (no `SendMessage` tool, nowhere to keep agent IDs across turns) spawns every worker fresh. Workers therefore use the default full-history read; `--since-last-read` serves the persistent readers.
 - `PipelineContext` (`pipeline_context.py`) exposes the same per-step fields as before (`brief`, `review_notes`, ...) as a view over the entries. Setting a field adds an entry; clearing it marks the active entry consumed. The parser/formatter is `context_chat.py`.
 - A script's log paths (`build_log`, `test_log`) are also reported as a `Script Runner` entry when they change.
 - A context file with legacy `<!-- section:X -->` blocks still loads; the next `save()` rewrites it as entries.

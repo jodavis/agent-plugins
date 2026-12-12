@@ -91,5 +91,5 @@ Review the diff for unintended scope, missed issues, and convention violations.
 ### 8 — Report
 
 Compose a fix summary as structured prose: for each issue, one sentence describing what was
-changed and why. Use the `write-scratch-deliverable` skill to write it in place of returning it
-as chat text.
+changed and why. Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
+to write it in place of returning it as chat text.

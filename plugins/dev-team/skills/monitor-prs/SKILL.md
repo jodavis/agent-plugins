@@ -133,12 +133,13 @@ run the troubleshooter agent (see "Running the troubleshooter agent" below) with
     subagent_type: "dev-team:developer",
     prompt: "Invoke the `workflow-worker` skill with arguments:
   --context-file <task_context_file>
-  --write-section Developer__work
+  --writer Developer-<fresh 6 hex>
+  --topic work
   --skill fix-pr
   --skill-args <task_work_item_id>"
   )
   ```
-  `Developer__work` appends a Developer chat entry to that task's own context file, after the
+  `--writer Developer-<id> --topic work` appends a Developer chat entry to that task's own context file, after the
   pre-hand-off pipeline's own entries (the context file is append-only, so no numbering is needed). If the spawn reports anything other than `successful`, run the
   troubleshooter agent with problem `"monitor-prs step 2b: fix-pr spawn for task
   <task_work_item_id> reported <status>"` — do not retry automatically yourself. Otherwise,
@@ -194,7 +195,8 @@ Agent(
   subagent_type: "dev-team:developer",
   prompt: "Invoke the `workflow-worker` skill with arguments:
 --context-file <task_context_file>
---write-section Developer__work
+--writer Developer-<fresh 6 hex>
+  --topic work
 --skill resolve-rebase-conflict
 --skill-args <task's brief/spec context text>"
 )
@@ -319,12 +321,13 @@ route through it.
     subagent_type: "dev-team:developer",
     prompt: "Invoke the `workflow-worker` skill with arguments:
   --context-file <task_context_file>
-  --write-section Developer__work
+  --writer Developer-<fresh 6 hex>
+  --topic work
   --skill fix-pr
   --skill-args <task_work_item_id>"
   )
   ```
-  `Developer__work` appends a Developer chat entry to that task's own context file (the context
+  `--writer Developer-<id> --topic work` appends a Developer chat entry to that task's own context file (the context
   file is append-only, so no numbering is needed). If the spawn reports anything other than
   `successful`, run the troubleshooter agent (see "Running the troubleshooter agent" below,
   PR-mode case) with problem `"monitor-prs PR mode: fix-pr spawn for task <task_work_item_id>
@@ -402,7 +405,7 @@ case stays a plain hard stop rather than manufacturing a context file to hand th
   `fix-pr`/`resolve-rebase-conflict` spawns
 - `read-task-brief` — sourcing the brief/spec context `resolve-rebase-conflict` needs as its
   argument for the currently-conflicting task (stack mode only)
-- `workflow-worker` — the mediated spawn pattern (`--context-file`/`--write-section`/`--skill`/
+- `workflow-worker` — the mediated spawn pattern (`--context-file`/`--writer`/`--topic`/`--skill`/
   `--skill-args`) for nested `fix-pr` (both modes) and `resolve-rebase-conflict` (stack mode only)
   calls
 - `workflow-troubleshoot` (via the `dev-team:troubleshooter` agent) — diagnosing and logging an
