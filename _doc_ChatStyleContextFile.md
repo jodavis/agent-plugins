@@ -46,4 +46,3 @@ One member can write several kinds of output, so the ID prefix is a tag that say
 - `merge_pending_deliverables()` in `dev_team.py` appends each scratch file as an entry. Nothing is ever overwritten.
 - `PipelineContext` (`pipeline_context.py`) exposes the same per-step fields as before (`brief`, `review_notes`, ...) as a view over the entries. Setting a field adds an entry; clearing it marks the active entry consumed. The parser/formatter is `context_chat.py`.
 - A script's log paths (`build_log`, `test_log`) are also reported as a `Script Runner` entry when they change.
-- A context file with legacy `<!-- section:X -->` blocks still loads; the next `save()` rewrites it as entries.

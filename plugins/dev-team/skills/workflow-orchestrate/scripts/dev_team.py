@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from context_chat import MEMBERS, TAG_MEMBERS, TAGS, format_entry, legacy_tag, new_id, now_timestamp, parse_entries
+from context_chat import MEMBERS, TAGS, format_entry, new_id, now_timestamp, parse_entries
 from pipeline_context import PipelineContext
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
@@ -85,16 +85,10 @@ def compute_context_path(work_item_id: str, repo_slug: str) -> Path:
 _PENDING_DIR_NAME = ".pending"
 def _parse_scratch_name(stem_after_prefix: str) -> tuple[str, str]:
     """`<MemberName>[__<tag>]` (underscores stand in for spaces in the member name) ->
-    (member, tag). A bare legacy section name (e.g. `Spec_Research`, `Fix_2`, `User_Input`)
-    maps to the member and tag that own that section."""
+    (member, tag)."""
     parts = stem_after_prefix.split("__")
     member = parts[0].replace("_", " ")
-    if len(parts) > 1:
-        return member, parts[1]
-    tag = legacy_tag(member)
-    if tag:
-        return ("Developer" if member.startswith("Fix ") else TAG_MEMBERS[tag]), tag
-    return member, ""
+    return member, (parts[1] if len(parts) > 1 else "")
 
 
 def merge_pending_deliverables(context_path: Path, work_item_id: str) -> None:
@@ -301,27 +295,6 @@ class StateMachine:
             )
         self.state = available[trigger]
         return self.state
-
-
-def _parse_sections(body: str) -> dict[str, str]:
-    """Split a markdown body into {heading: content} by '<!-- section:Name -->' sentinels."""
-    sections: dict[str, str] = {}
-    current_heading: str | None = None
-    current_lines: list[str] = []
-
-    for line in body.split("\n"):
-        if line.startswith("<!-- section:") and line.endswith(" -->"):
-            if current_heading is not None:
-                sections[current_heading] = "\n".join(current_lines).strip()
-            current_heading = line[len("<!-- section:"):-len(" -->")].strip()
-            current_lines = []
-        elif current_heading is not None:
-            current_lines.append(line)
-
-    if current_heading is not None:
-        sections[current_heading] = "\n".join(current_lines).strip()
-
-    return sections
 
 
 # ---------------------------------------------------------------------------
@@ -949,10 +922,7 @@ class CreatePrStep(Step):
             text = self._context_path.read_text(encoding="utf-8")
             _, body = _parse_frontmatter(text)
             entries = [e for e in parse_entries(body) if e.tag == "pr-url"]
-            if entries:
-                self._pr_url_section_cache = entries[-1].text.strip()
-            else:
-                self._pr_url_section_cache = _parse_sections(body).get("PR URL", "")
+            self._pr_url_section_cache = entries[-1].text.strip() if entries else ""
         return self._pr_url_section_cache
 
     def get_actions(self) -> list[dict]:

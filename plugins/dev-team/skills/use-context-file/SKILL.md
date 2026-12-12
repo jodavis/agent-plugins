@@ -50,9 +50,6 @@ latest word and win over earlier agent entries. This applies to every skill and 
 this context file, not just this one. An entry followed by `<!-- consumed -->` was already acted
 on by the step machine; it is still history.
 
-Context files from older runs may hold `<!-- section:Name -->` blocks instead; `dev_team.py`
-converts them to entries the next time it saves.
-
 Read `<context-file>` and extract these YAML frontmatter fields:
 
 | Field | Meaning |

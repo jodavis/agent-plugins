@@ -139,20 +139,20 @@ class TestComputeContextPath:
 class TestMergePendingDeliverables:
     def test_user_input_scratch_file_for_slug_run_lands_in_user_input_field(self, tmp_path):
         """The orchestration loop answers an ask_user question by writing
-        <id>__User_Input.md; ResearchStep reads it back as ctx.user_input."""
+        <id>__User__user-input.md; ResearchStep reads it back as ctx.user_input."""
         from dev_team import PipelineContext, merge_pending_deliverables
         context_path = tmp_path / "add-csv-export.md"
         PipelineContext(work_item_id="add-csv-export", spec_approval="pending").save(context_path)
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        (pending_dir / "add-csv-export__User_Input.md").write_text("Rename the flag.\nThanks.\n")
+        (pending_dir / "add-csv-export__User__user-input.md").write_text("Rename the flag.\nThanks.\n")
 
         merge_pending_deliverables(context_path, "add-csv-export")
 
         loaded = PipelineContext.load(context_path)
         assert loaded.user_input == "Rename the flag.\nThanks."
         assert loaded.spec_approval == "pending"
-        assert not (pending_dir / "add-csv-export__User_Input.md").exists()
+        assert not (pending_dir / "add-csv-export__User__user-input.md").exists()
 
     def test_no_pending_directory_is_a_silent_no_op(self, tmp_path):
         from dev_team import merge_pending_deliverables
@@ -182,7 +182,7 @@ class TestMergePendingDeliverables:
         context_path.write_text("---\nstate: researching\n---\n")
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        scratch_path = pending_dir / "ADR-999__Researcher_Brief.md"
+        scratch_path = pending_dir / "ADR-999__Planner__brief.md"
         scratch_path.write_text("The researched brief.")
 
         merge_pending_deliverables(context_path, "ADR-999")
@@ -229,8 +229,8 @@ class TestMergePendingDeliverables:
         context_path.write_text("---\nstate: reviewing\n---\n")
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        brief_path = pending_dir / "ADR-999__Researcher_Brief.md"
-        notes_path = pending_dir / "ADR-999__Review_Notes.md"
+        brief_path = pending_dir / "ADR-999__Planner__brief.md"
+        notes_path = pending_dir / "ADR-999__Reviewer__review-notes.md"
         brief_path.write_text("The brief.")
         notes_path.write_text("The notes.")
 
@@ -247,7 +247,7 @@ class TestMergePendingDeliverables:
         context_path = tmp_path / "ADR-999.md"
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        (pending_dir / "ADR-999__Researcher_Brief.md").write_text("The brief.")
+        (pending_dir / "ADR-999__Planner__brief.md").write_text("The brief.")
 
         merge_pending_deliverables(context_path, "ADR-999")
 
@@ -283,16 +283,6 @@ class TestMergePendingDeliverables:
         merge_pending_deliverables(context_path, "ADR-999")
         entry = parse_entries(context_path.read_text())[0]
         assert (entry.name, entry.tag) == ("Script Runner", "validate-result")
-
-    def test_legacy_scratch_name_maps_to_member_and_tag(self, tmp_path):
-        from dev_team import PipelineContext, merge_pending_deliverables
-        context_path = tmp_path / "ADR-999.md"
-        PipelineContext(work_item_id="ADR-999").save(context_path)
-        pending_dir = tmp_path / ".pending"
-        pending_dir.mkdir()
-        (pending_dir / "ADR-999__Fix_2.md").write_text("fixed")
-        merge_pending_deliverables(context_path, "ADR-999")
-        assert PipelineContext.load(context_path).work_summaries == ["fixed"]
 
 
 # ---------------------------------------------------------------------------
@@ -1522,15 +1512,6 @@ class TestCreatePrStep:
         assert len(actions) == 1
         assert actions[0]["skill"] == "create-pr-from-context"
 
-    def test_create_pr_step_get_actions_falls_back_to_legacy_pr_url_section(self, tmp_path):
-        from dev_team import CreatePrStep
-        ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
-        with context_path.open("a", encoding="utf-8") as f:
-            f.write('\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/9"}\n')
-        step = CreatePrStep(ctx, context_path)
-
-        assert step.get_actions() == []
-
     def test_get_actions_returns_empty_when_pr_url_already_set(self, tmp_path):
         """Recovery re-entry: pr_url already in context — inline step."""
         from dev_team import CreatePrStep
@@ -1554,12 +1535,14 @@ class TestCreatePrStep:
         assert trigger == "pr_created"
 
     def test_handle_results_extracts_pr_url_from_section(self, tmp_path):
-        """Normal dispatch: agent writes PR URL section; handle_results extracts it."""
+        """Normal dispatch: agent writes the pr-url entry; handle_results extracts it."""
+        from context_chat import format_entry
         from dev_team import CreatePrStep
         ctx, context_path = self._make_ctx(tmp_path)
         # Simulate agent writing the PR URL section as JSON (standardized format)
         text = context_path.read_text(encoding="utf-8")
-        text += '\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/42"}\n'
+        text += "\n" + format_entry("Hacker", "2026-01-01T00:00:00+00:00", "pr-url-abc123",
+                                 '{"pr_url": "https://github.com/org/repo/pull/42"}')
         context_path.write_text(text, encoding="utf-8")
 
         step = CreatePrStep(ctx, context_path)
@@ -1572,13 +1555,15 @@ class TestCreatePrStep:
         URL" section must not re-dispatch create-pr-from-context a second time, even
         though ctx.pr_url itself is still unset at that point (handle_results() is the
         only thing that ever sets it, and it hasn't run yet on this re-entry)."""
+        from context_chat import format_entry
         from dev_team import CreatePrStep
         ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
         # Simulate merge_pending_deliverables() having already merged the agent's
         # scratch "PR URL" deliverable onto disk before this invocation, exactly as
         # happens on the orchestration-loop re-entry after create-pr-from-context runs.
         text = context_path.read_text(encoding="utf-8")
-        text += '\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/42"}\n'
+        text += "\n" + format_entry("Hacker", "2026-01-01T00:00:00+00:00", "pr-url-abc123",
+                                 '{"pr_url": "https://github.com/org/repo/pull/42"}')
         context_path.write_text(text, encoding="utf-8")
 
         step = CreatePrStep(ctx, context_path)

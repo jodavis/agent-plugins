@@ -26,37 +26,27 @@ from dataclasses import dataclass
 HEADER_RE = re.compile(r"^## (?P<name>[^()]+?) \((?P<ts>[^)]+)\) - (?P<id>\S+)$")
 CONSUMED_MARKER = "<!-- consumed -->"
 
-# The one tag registry: tag -> (member that normally writes it, legacy `<!-- section:X -->`
-# name it replaced). "Fix N" legacy sections are handled in legacy_tag.
+# The one tag registry: tag -> member that normally writes it.
 TAGS = {
-    "invocation": ("User", "Invocation"),
-    "spec-feedback": ("User", "Spec Feedback"),
-    "user-input": ("User", "User Input"),
-    "spec-research": ("Researcher", "Spec Research"),
-    "readiness-research": ("Researcher", "Readiness Check Research"),
-    "workspace-setup": ("Planner", "Workspace Setup"),
-    "brief": ("Planner", "Researcher Brief"),
-    "work": ("Hacker", "Implementation Summary"),
-    "refactor-summary": ("Developer", "Refactor Summary"),
-    "review-notes": ("Reviewer", "Review Notes"),
-    "readiness-review": ("Reviewer", "Readiness Check Review"),
-    "last-failure": ("Orchestrator", "Last Failure"),
-    "validate-result": ("Script Runner", "Validate Result"),
-    "readiness-build": ("Script Runner", "Readiness Check Build Result"),
-    "pr-url": ("Hacker", "PR URL"),
-    "logs": ("Script Runner", "Logs"),
+    "invocation": "User",
+    "spec-feedback": "User",
+    "user-input": "User",
+    "spec-research": "Researcher",
+    "readiness-research": "Researcher",
+    "workspace-setup": "Planner",
+    "brief": "Planner",
+    "work": "Hacker",
+    "refactor-summary": "Developer",
+    "review-notes": "Reviewer",
+    "readiness-review": "Reviewer",
+    "last-failure": "Orchestrator",
+    "validate-result": "Script Runner",
+    "readiness-build": "Script Runner",
+    "pr-url": "Hacker",
+    "logs": "Script Runner",
 }
-TAG_MEMBERS = {tag: member for tag, (member, _) in TAGS.items()}
+TAG_MEMBERS = dict(TAGS)
 MEMBERS = frozenset(TAG_MEMBERS.values())
-LEGACY_SECTION_TAGS = {legacy: tag for tag, (_, legacy) in TAGS.items()}
-
-
-def legacy_tag(section_name: str) -> str | None:
-    if section_name in LEGACY_SECTION_TAGS:
-        return LEGACY_SECTION_TAGS[section_name]
-    if re.fullmatch(r"Fix \d+", section_name):
-        return "work"
-    return None
 
 
 @dataclass
