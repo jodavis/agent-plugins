@@ -328,7 +328,7 @@ Reuse rules (reuse key = the role that is reused):
 
 | Role | Steps | Rule |
 |---|---|---|
-| Developer (`developer`) | `refactoring` (spawns and registers), `fixing`, `fixing_pr` | Resume the registered Developer; the first Developer is the one from `refactoring` |
+| Developer (`developer`) | `refactoring` (spawns and registers), `creating_pr`, `fixing`, `fixing_pr` | Resume the registered Developer; the first Developer is the one from `refactoring` |
 | Researcher (`researcher`) | `researching` | Resume across spec feedback rounds |
 | Reviewer (`reviewer`) | `reviewing` | Resume across review rounds |
 | Hacker, Planner, Script Runner, readiness-check members, hook-runner, troubleshooter | all | Always spawn fresh (independent starts, parallel items, or one-off work) |

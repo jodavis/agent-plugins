@@ -957,14 +957,14 @@ class CreatePrStep(Step):
             read_sections.append("refactor-summary")
         return [{
             "action": "spawn_agent",
-            "message": "Implementation complete. Hacker is creating a pull request.",
-            "agent": "dev-team:hacker",
+            "message": "Implementation complete. Developer is creating a pull request.",
+            "agent": "dev-team:developer",
             "skill": "create-pr-from-context",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
             "read_sections": read_sections,
-            "writer": "Hacker", "topic": "pr-url",
-            "worker": _worker(self._ctx, "Hacker", "", self.handles),
+            "writer": "Developer", "topic": "pr-url",
+            "worker": _worker(self._ctx, "Developer", "developer", self.handles),
             "result_format": "success | failed",
         }]
 

@@ -1440,8 +1440,20 @@ class TestCreatePrStep:
         step = CreatePrStep(ctx, context_path)
         actions = step.get_actions()
         assert actions[0]["action"] == "spawn_agent"
-        assert (actions[0]["writer"], actions[0]["topic"]) == ("Hacker", "pr-url")
+        assert (actions[0]["writer"], actions[0]["topic"]) == ("Developer", "pr-url")
+        assert actions[0]["agent"] == "dev-team:developer"
         assert "context_file" in actions[0]
+
+    def test_create_pr_resumes_the_registered_developer(self, tmp_path):
+        from dev_team import CreatePrStep
+        ctx, context_path = self._make_ctx(
+            tmp_path, work_summaries=["# Summary"],
+            workers=["Developer-3f9a1c|agent-dev|developer|refactoring|0"])
+
+        [action] = CreatePrStep(ctx, context_path).get_actions()
+
+        assert action["worker"]["mode"] == "resume"
+        assert action["worker"]["identity"] == "Developer-3f9a1c"
 
 
 # ---------------------------------------------------------------------------

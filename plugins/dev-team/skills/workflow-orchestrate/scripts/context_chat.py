@@ -55,7 +55,7 @@ TAGS = {
     "last-failure": ("Orchestrator", "Last Failure"),
     "validate-result": ("Script Runner", "Validate Result"),
     "readiness-build": ("Script Runner", "Readiness Check Build Result"),
-    "pr-url": ("Hacker", "PR URL"),
+    "pr-url": ("Developer", "PR URL"),
     "logs": ("Script Runner", "Logs"),
     "question": ("Orchestrator", "Question"),
 }
