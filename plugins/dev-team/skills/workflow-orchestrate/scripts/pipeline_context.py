@@ -219,6 +219,9 @@ class PipelineContext:
             for entry in self.entries:
                 lines.append(format_entry_obj(entry))
             atomic_write(path, "\n".join(lines) + "\n")
+        # The merge may have brought in entries a script wrote since load(); re-derive so the
+        # per-step fields match what is now on disk.
+        self._derive()
 
     def _merge_disk_entries(self, path):
         """Entries other writers (the write script) added or changed since load() must survive

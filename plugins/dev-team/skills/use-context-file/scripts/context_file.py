@@ -5,10 +5,16 @@ and takes the same lock and atomic replace as PipelineContext.save()."""
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "workflow-orchestrate" / "scripts"))
+# Deliberate cross-skill dependency: context_chat.py is the one parser/formatter for the context
+# file, shared with the step machine (pipeline_context.py, dev_team.py), and lives beside them in
+# workflow-orchestrate/scripts. These scripts import it from there rather than keeping a second
+# copy. If either skill folder moves, update this path (and init-context-file.py's).
+CHAT_SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "workflow-orchestrate" / "scripts"
+if str(CHAT_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(CHAT_SCRIPTS_DIR))
 
 from context_chat import (  # noqa: E402
-    Entry, MEMBERS, TAGS, atomic_write, file_lock, format_entry_obj, new_id,
+    Entry, MEMBERS, TAGS, atomic_write, check_identity, file_lock, format_entry_obj, new_id,
     now_timestamp, open_question, parse_entries, render_file, split_head, writer_member,
 )
 
@@ -30,10 +36,19 @@ def _load(path):
     return head, parse_entries(body)
 
 
-def write_entry(path, writer: str, topic: str, message: str) -> Entry:
-    """Append `message` to the last entry when it has the same writer identity and topic, else
-    start a new entry. Under the file lock; replaces the file atomically."""
-    member = writer_member(writer)
+def _identity(identity: str, role: str) -> str:
+    try:
+        return check_identity(identity, role)
+    except ValueError as e:
+        raise ContextFileError(str(e)) from None
+
+
+def write_entry(path, writer: str, topic: str, message: str, new_entry: bool = False) -> Entry:
+    """Append `message` to the last entry when it has the same writer identity and topic (and
+    `new_entry` is false), else start a new entry. Appending clears the entry's read markers,
+    including the step machine's, so every reader sees the added text as new. Under the file
+    lock; replaces the file atomically."""
+    member = writer_member(_identity(writer, "writer"))
     if member not in MEMBERS:
         raise ContextFileError(f"unknown writer type {member!r} (from {writer!r}); known: {sorted(MEMBERS)}")
     if topic not in TAGS:
@@ -44,7 +59,8 @@ def write_entry(path, writer: str, topic: str, message: str) -> Entry:
     with file_lock(path):
         head, entries = _load(path)
         last = entries[-1] if entries else None
-        if last is not None and last.tag == topic and (last.writer or last.name) == writer:
+        if (not new_entry and last is not None and last.tag == topic
+                and (last.writer or last.name) == writer):
             last.text = f"{last.text.rstrip()}\n\n{message}"
             last.read_by = set()
             result = last
@@ -56,7 +72,9 @@ def write_entry(path, writer: str, topic: str, message: str) -> Entry:
 
 
 def ask_question(path, writer: str, question: str) -> Entry:
-    return write_entry(path, writer, "question", f"{QUESTION_PREFIX} {question.strip()}")
+    # Each question is its own entry, so two questions in a row never merge under one ID.
+    return write_entry(path, writer, "question", f"{QUESTION_PREFIX} {question.strip()}",
+                       new_entry=True)
 
 
 def get_open_question(path) -> Entry | None:
@@ -98,6 +116,7 @@ def read_discussion(path, reader: str, since_last_read: bool = False, include_fr
     read yet; marks nothing. `since_last_read`: only unread entries, which are then marked read
     for this reader (under the lock). `tag` limits the output to entries with that tag; entries
     outside the filter are neither shown nor marked."""
+    _identity(reader, "reader")
     if tag is not None and tag not in TAGS:
         raise ContextFileError(f"unknown tag {tag!r}; known: {sorted(TAGS)}")
     if since_last_read:

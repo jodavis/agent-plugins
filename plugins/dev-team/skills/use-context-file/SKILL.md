@@ -45,6 +45,9 @@ wrote the entry; two Developer instances have different identities. The optional
 line lists the readers that have read the entry (the step machine is `step-machine`); a legacy
 `<!-- consumed -->` line means "read by step-machine". It is bookkeeping, the entry is still history.
 
+Writer and reader identities may contain only letters, digits, `_`, `-` and `.` (no spaces, commas
+or newlines), starting with a letter or digit; the scripts reject anything else with exit 2.
+
 **Never read the discussion by opening the file.** Use the read script (rules below), which leaves
 out the frontmatter and the Project Configuration JSON unless you ask for them.
 
@@ -155,7 +158,8 @@ Rules:
 
 - If the last entry in the discussion has the same writer identity and the same topic, your message
   is appended to that entry; otherwise it starts a new entry. So several writes in a row about one
-  activity make one entry, and a different agent or activity always starts its own.
+  activity make one entry, and a different agent or activity always starts its own. Appending
+  clears that entry's read markers, so every reader (including the step machine) sees it as new.
 - Write the whole deliverable in one call when you can; never edit or delete an earlier entry.
 - Never write to the file with `Edit` or `Write` except for frontmatter fields (below). A frontmatter
   edit is not locked: do it only for the fields your skill owns.
@@ -174,7 +178,8 @@ Q
 
 This writes a `question`-tagged entry whose text starts with `Question for the user:`. A question
 is open until a `User` entry comes after it. Always find questions by the `question` tag (the get
-script), never by searching for the phrase.
+script), never by searching for the phrase. Each question is its own entry, even when the same
+agent asks twice in a row.
 
 The top-level agent (the one talking to the user) reads the open question without reading the whole
 file:

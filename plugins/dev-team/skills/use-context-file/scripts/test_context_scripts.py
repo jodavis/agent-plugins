@@ -313,3 +313,29 @@ def test_context_get_question_cli_exit_codes_and_json(ctx):
 
 def test_context_get_question_cli_missing_file_exits_2(tmp_path):
     assert run("context_get_question.py", "--context-file", str(tmp_path / "x.md")).returncode == 2
+
+
+def test_context_file_write_rejects_writer_with_trailing_newline(ctx):
+    with pytest.raises(ContextFileError):
+        write_entry(ctx, "Developer-ab12cd\n", "work", "hi")
+
+
+@pytest.mark.parametrize("bad", ["r\n", "a,b", "a b", ""])
+def test_context_file_read_rejects_invalid_reader(ctx, bad):
+    with pytest.raises(ContextFileError):
+        read_discussion(ctx, bad, since_last_read=True)
+
+
+def test_context_file_consecutive_questions_from_same_writer_are_separate_entries(ctx):
+    first = ask_question(ctx, "Researcher-ab12cd", "one?")
+    second = ask_question(ctx, "Researcher-ab12cd", "two?")
+    assert first.id != second.id
+    assert [e.text for e in entries(ctx) if e.tag == "question"] == [
+        "Question for the user: one?", "Question for the user: two?"]
+    assert get_open_question(ctx).id == second.id
+
+
+def test_context_cli_write_rejects_invalid_writer_with_exit_2(ctx):
+    r = run("context_write.py", "--context-file", str(ctx), "--writer", "Dev eloper",
+            "--topic", "work", stdin="hi")
+    assert r.returncode == 2

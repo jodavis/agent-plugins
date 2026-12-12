@@ -604,6 +604,20 @@ def test_pipeline_context_save_trailing_newline_on_unchanged_field_does_not_dupl
 
 
 class TestSaveMergesScriptWrites:
+    def test_save_rederives_fields_from_entries_written_to_disk_since_load(self, tmp_path):
+        from context_chat import format_entry
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", spec_research="{}").save(path)
+        loaded = PipelineContext.load(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n" + format_entry("User", "2026-01-01T00:00:00+00:00", "user-input-abc123", "late reply"))
+        loaded.state = "researching"
+
+        loaded.save(path)
+
+        assert loaded.user_input == "late reply"
+
     def test_save_keeps_entries_appended_to_disk_since_load(self, tmp_path):
         from context_chat import format_entry, parse_entries
         from pipeline_context import PipelineContext

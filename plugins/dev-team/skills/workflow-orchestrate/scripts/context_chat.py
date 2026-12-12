@@ -25,6 +25,7 @@ import datetime
 import fcntl
 import os
 import re
+import stat
 import tempfile
 import time
 import uuid
@@ -117,6 +118,10 @@ def new_id(tag: str = "") -> str:
 def format_entry(name: str, timestamp: str, entry_id: str, text: str, consumed: bool = False,
                  writer: str = "", read_by=()) -> str:
     readers = set(read_by)
+    if writer:
+        check_identity(writer, "writer")
+    for reader in readers:
+        check_identity(reader, "reader")
     if consumed:
         readers.add(STEP_MACHINE)
     header = f"## {name} ({timestamp}) - {entry_id}"
@@ -207,6 +212,15 @@ def atomic_write(path, text: str) -> None:
     directory = os.path.dirname(os.fspath(path)) or "."
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ctx-", suffix=".tmp")
     try:
+        # mkstemp creates the temp file 0600; keep the replaced file's mode, or use the
+        # umask default for a new file.
+        try:
+            mode = stat.S_IMODE(os.stat(path).st_mode)
+        except FileNotFoundError:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(tmp, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
         os.replace(tmp, path)
@@ -216,12 +230,23 @@ def atomic_write(path, text: str) -> None:
         raise
 
 
-WRITER_RE = re.compile(r"^(?P<type>.+?)(?:-[0-9a-f]{4,})?$")
+# Writer and reader identities: letters, digits, `_`, `-`, `.`, starting with a letter or digit.
+# No spaces, commas, brackets or newlines, which would corrupt an entry header or read marker.
+IDENTITY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+WRITER_RE = re.compile(r"(?P<type>.+?)(?:-[0-9a-f]{4,})?")
+
+
+def check_identity(identity: str, role: str = "identity") -> str:
+    """Raise ValueError unless `identity` is a valid writer/reader identity; return it."""
+    if not isinstance(identity, str) or not IDENTITY_RE.fullmatch(identity):
+        raise ValueError(f"invalid {role} {identity!r}: use letters, digits, '_', '-' or '.'")
+    return identity
 
 
 def writer_member(writer: str) -> str:
     """Member name for a writer identity: `Script_Runner-3f9a1c` -> `Script Runner`."""
-    return WRITER_RE.match(writer)["type"].replace("_", " ")
+    check_identity(writer, "writer")
+    return WRITER_RE.fullmatch(writer)["type"].replace("_", " ")
 
 
 def open_question(entries: list[Entry]) -> Entry | None:

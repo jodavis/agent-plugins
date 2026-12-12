@@ -79,3 +79,38 @@ def test_context_chat_atomic_write_replaces_content_and_leaves_no_temp_files(tmp
     atomic_write(f, "new")
     assert f.read_text() == "new"
     assert [p.name for p in tmp_path.iterdir()] == ["c.md"]
+
+
+@pytest.mark.parametrize("bad", ["Developer\n", "Dev eloper", "a,b", "-x", "x]y"])
+def test_context_chat_format_entry_rejects_invalid_writer_or_reader(bad):
+    with pytest.raises(ValueError):
+        format_entry("Developer", "t", "work-abc123", "x", writer=bad)
+    with pytest.raises(ValueError):
+        format_entry("Developer", "t", "work-abc123", "x", read_by={bad})
+
+
+def test_context_chat_writer_member_rejects_trailing_newline():
+    from context_chat import writer_member
+    with pytest.raises(ValueError):
+        writer_member("Developer\n")
+
+
+def test_context_chat_atomic_write_keeps_existing_file_mode(tmp_path):
+    import os
+    from context_chat import atomic_write
+    p = tmp_path / "ctx.md"
+    p.write_text("old", encoding="utf-8")
+    os.chmod(p, 0o644)
+    atomic_write(p, "new")
+    assert oct(os.stat(p).st_mode & 0o777) == oct(0o644)
+
+
+def test_context_chat_atomic_write_new_file_uses_umask_default(tmp_path):
+    import os
+    from context_chat import atomic_write
+    old = os.umask(0o022)
+    try:
+        atomic_write(tmp_path / "new.md", "x")
+    finally:
+        os.umask(old)
+    assert oct(os.stat(tmp_path / "new.md").st_mode & 0o777) == oct(0o644)
