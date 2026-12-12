@@ -212,6 +212,10 @@ make an identity up: it is how the context file tells two Developer instances ap
   <item.worker.identity> --since-last-read` (new entries only), not the whole history."
   )
   ```
+  If `SendMessage` is not loaded yet, load it first with `ToolSearch` (query `select:SendMessage`).
+  A successful call only queues the message ("queued for delivery"). The worker's reply arrives
+  later as its hand-back, the same way a background spawn's report does, so wait for it as you
+  would for a spawned worker; do not resend.
   When it returns a result, count the resume (this is what the resume cap counts):
   ```bash
   python3 <skill-dir>/../use-context-file/scripts/context_workers.py --context-file <context_file> \

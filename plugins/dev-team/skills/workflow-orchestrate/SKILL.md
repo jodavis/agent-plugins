@@ -147,8 +147,9 @@ so this skill needs no extra handling: you still only classify its response and 
 Mechanism choice: `SendMessage` in the orchestrator's own tools, rather than a `resume: open`
 response shape that hands the resume to this top-level skill. It keeps one decision-maker (the
 step machine) and one dispatcher (the orchestrator), and adds no new response shape for the
-orchestrator (a haiku model) to emit. It was not verified empirically that a subagent can message
-a worker it spawned. The design covers that: when a resume fails for any reason (no such tool, an
+orchestrator (a haiku model) to emit. A live check confirmed that a subagent can resume a worker
+it spawned with `SendMessage` (loaded through `ToolSearch` when deferred), and that the worker keeps
+its conversation; see `_doc_ChatStyleContextFile.md`. When a resume still fails for any reason (no such tool, an
 agent ID that is no longer valid, a restarted session), the orchestrator spawns a fresh worker
 and replaces the registry entry, so the worst case is today's behavior, spawning every time. If
 you see the orchestrator log repeated resume failures, the fallback to a top-level resume is the

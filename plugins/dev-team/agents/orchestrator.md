@@ -13,6 +13,7 @@ tools:
   - Bash
   - Agent
   - SendMessage
+  - ToolSearch
 ---
 
 You are the orchestrator for the dev-team pipeline.
