@@ -577,3 +577,14 @@ class TestPipelineContextLegacyConversion:
         reloaded = PipelineContext.load(path)
         assert reloaded.work_summaries == ["built", "fixed"]
         assert reloaded.invocation_prompt == "run it"
+
+    def test_resave_of_converted_legacy_file_does_not_duplicate_entries(self, tmp_path):
+        from context_chat import parse_entries
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        path.write_text(self.LEGACY, encoding="utf-8")
+        PipelineContext.load(path).save(path)
+        first = [(e.name, e.id) for e in parse_entries(path.read_text(encoding="utf-8"))]
+        PipelineContext.load(path).save(path)
+        second = [(e.name, e.id) for e in parse_entries(path.read_text(encoding="utf-8"))]
+        assert second == first
