@@ -35,6 +35,8 @@ SINGULAR_SLOTS = {
 # update.
 FRONTMATTER_FIELD = {"frontmatter": True}
 
+_EMPTY_SNAPSHOT = {"singular": {}, "work_summaries": [], "spec_feedback": "", "build_log": "", "test_log": ""}
+
 
 @dataclass
 class PipelineContext:
@@ -114,55 +116,48 @@ class PipelineContext:
     def _sync_entries(self):
         """Turn changes made to the per-step fields since load() into chat entries: a field set
         to a new value appends an entry (and consumes the previous one); a field cleared marks
-        the active entry consumed."""
-        snap = self._snapshot
-        if snap:
-            for fname, tag in SINGULAR_SLOTS.items():
-                cur = getattr(self, fname)
-                if cur == snap["singular"].get(fname, ""):
-                    continue
-                for e in self.entries:
-                    if e.tag == tag:
-                        e.consumed = True
-                if cur.strip():
-                    self._append(tag, cur)
-            old_work = snap["work_summaries"]
-            for i, text in enumerate(self.work_summaries[len(old_work):], start=len(old_work)):
-                self._append("work", text, "Hacker" if i == 0 else "Developer")
-            old_fb = snap["spec_feedback"]
-            if self.spec_feedback != old_fb:
-                if old_fb and self.spec_feedback.startswith(old_fb):
-                    self._append("spec-feedback", self.spec_feedback[len(old_fb):])
-                else:
-                    for e in self.entries:
-                        if e.tag == "spec-feedback":
-                            e.consumed = True
-                    if self.spec_feedback.strip():
-                        self._append("spec-feedback", self.spec_feedback)
-            links = []
-            if self.build_log and self.build_log != snap["build_log"]:
-                links.append(f"Build log: {self.build_log}")
-            if self.test_log and self.test_log != snap["test_log"]:
-                links.append(f"Test log: {self.test_log}")
-            if links:
-                self._append("logs", "\n".join(links))
-        else:
-            # Never loaded: everything set on the object is new.
-            for fname, tag in SINGULAR_SLOTS.items():
-                if getattr(self, fname).strip():
-                    self._append(tag, getattr(self, fname))
-            for i, text in enumerate(self.work_summaries):
-                self._append("work", text, "Hacker" if i == 0 else "Developer")
-            if self.spec_feedback.strip():
-                self._append("spec-feedback", self.spec_feedback)
-            links = []
-            if self.build_log:
-                links.append(f"Build log: {self.build_log}")
-            if self.test_log:
-                links.append(f"Test log: {self.test_log}")
-            if links:
-                self._append("logs", "\n".join(links))
+        the active entry consumed. A context that was never loaded diffs against an empty
+        baseline, so everything set on it is new."""
+        snap = self._snapshot or _EMPTY_SNAPSHOT
+        for fname, tag in SINGULAR_SLOTS.items():
+            cur = getattr(self, fname)
+            if cur == snap["singular"].get(fname, ""):
+                continue
+            self._consume_all(tag)
+            if cur.strip():
+                self._append(tag, cur)
+        old_work = snap["work_summaries"]
+        for i, text in enumerate(self.work_summaries[len(old_work):], start=len(old_work)):
+            self._append("work", text, "Hacker" if i == 0 else "Developer")
+        self._sync_spec_feedback(snap["spec_feedback"])
+        links = [
+            f"{label}: {value}"
+            for label, value, old in (
+                ("Build log", self.build_log, snap["build_log"]),
+                ("Test log", self.test_log, snap["test_log"]),
+            )
+            if value and value != old
+        ]
+        if links:
+            self._append("logs", "\n".join(links))
         self._derive()
+
+    def _consume_all(self, tag):
+        for e in self.entries:
+            if e.tag == tag:
+                e.consumed = True
+
+    def _sync_spec_feedback(self, old_fb):
+        """Feedback accumulates: text appended to the old value becomes a new entry; any other
+        change replaces the pending feedback."""
+        if self.spec_feedback == old_fb:
+            return
+        if old_fb and self.spec_feedback.startswith(old_fb):
+            self._append("spec-feedback", self.spec_feedback[len(old_fb):])
+            return
+        self._consume_all("spec-feedback")
+        if self.spec_feedback.strip():
+            self._append("spec-feedback", self.spec_feedback)
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()

@@ -458,7 +458,7 @@ class TestPipelineContextProjectConfigurationOrdering:
 # ---------------------------------------------------------------------------
 
 class TestPipelineContextChatEntries:
-    def test_round_trip_through_entries(self, tmp_path):
+    def test_save_then_load_roundtrips_fields_through_chat_entries(self, tmp_path):
         from pipeline_context import PipelineContext
         ctx = PipelineContext(
             work_item_id="ADR-TEST", invocation_prompt="do it\n\n## heading\n```\ncode\n```",
@@ -474,7 +474,7 @@ class TestPipelineContextChatEntries:
         text = path.read_text(encoding="utf-8")
         assert "## User (" in text and "## Planner (" in text and "## Hacker (" in text and "## Developer (" in text
 
-    def test_invocation_is_first_user_entry_after_project_configuration(self, tmp_path):
+    def test_save_writes_invocation_as_first_user_entry_after_project_configuration(self, tmp_path):
         from context_chat import parse_entries
         from pipeline_context import PipelineContext
         ctx = PipelineContext(work_item_id="ADR-TEST", invocation_prompt="go", project_configuration="{}")
@@ -484,7 +484,7 @@ class TestPipelineContextChatEntries:
         assert text.index("<!-- section:Project Configuration -->") < text.index("## User (")
         assert parse_entries(text)[0].name == "User"
 
-    def test_clearing_a_field_consumes_its_entry_without_deleting_history(self, tmp_path):
+    def test_save_after_clearing_field_marks_entry_consumed_and_keeps_history(self, tmp_path):
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
         PipelineContext(work_item_id="ADR-TEST", spec_research="{}").save(path)
@@ -497,7 +497,7 @@ class TestPipelineContextChatEntries:
         assert "> {}" in path.read_text(encoding="utf-8")
         assert "<!-- consumed -->" in path.read_text(encoding="utf-8")
 
-    def test_new_value_supersedes_old_one_keeping_both_entries(self, tmp_path):
+    def test_save_after_replacing_field_appends_new_entry_and_keeps_old_one(self, tmp_path):
         from context_chat import parse_entries
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
@@ -508,7 +508,7 @@ class TestPipelineContextChatEntries:
         assert PipelineContext.load(path).review_notes == "new"
         assert [e.text for e in parse_entries(path.read_text(encoding="utf-8")) if e.tag == "review-notes"] == ["old", "new"]
 
-    def test_latest_entry_wins_when_two_unconsumed_entries_exist(self, tmp_path):
+    def test_load_with_two_unconsumed_entries_for_a_field_uses_the_latest(self, tmp_path):
         from context_chat import format_entry
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
@@ -518,7 +518,7 @@ class TestPipelineContextChatEntries:
             f.write("\n" + format_entry("Reviewer", "2026-01-01T00:00:01+00:00", "review-notes-b", "two"))
         assert PipelineContext.load(path).review_notes == "two"
 
-    def test_appended_work_summary_keeps_earlier_ones(self, tmp_path):
+    def test_save_after_appending_work_summary_keeps_earlier_summaries(self, tmp_path):
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
         PipelineContext(work_item_id="ADR-TEST", work_summaries=["a"]).save(path)
@@ -527,7 +527,7 @@ class TestPipelineContextChatEntries:
         loaded.save(path)
         assert PipelineContext.load(path).work_summaries == ["a", "b"]
 
-    def test_spec_feedback_rounds_accumulate(self, tmp_path):
+    def test_save_after_extending_spec_feedback_appends_one_user_entry_per_round(self, tmp_path):
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
         PipelineContext(work_item_id="ADR-TEST", spec_feedback="round 1").save(path)
@@ -549,7 +549,7 @@ class TestPipelineContextLegacyConversion:
         "<!-- section:Review Notes -->\n\nnotes\n"
     )
 
-    def test_legacy_sections_load_into_fields(self, tmp_path):
+    def test_load_legacy_sentinel_sections_populates_fields(self, tmp_path):
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
         path.write_text(self.LEGACY, encoding="utf-8")
@@ -560,7 +560,7 @@ class TestPipelineContextLegacyConversion:
         assert ctx.work_summaries == ["built", "fixed"]
         assert ctx.review_notes == "notes"
 
-    def test_save_rewrites_legacy_file_in_new_format(self, tmp_path):
+    def test_save_after_loading_legacy_file_rewrites_it_as_chat_entries(self, tmp_path):
         from context_chat import parse_entries
         from pipeline_context import PipelineContext
         path = tmp_path / "ctx.md"
