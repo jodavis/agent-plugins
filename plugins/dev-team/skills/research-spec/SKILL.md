@@ -20,7 +20,7 @@ follow the user's instructions to write one.
 - `<work-item-id>`: the run's ID. It's a tracker key for a tracked work item, or a natural slug
   (e.g. `add-csv-export`) when `/implement` was given no work item.
 
-This skill runs under `workflow-worker`, so `<context-file>` and `<write-section>` (`Researcher__spec-research`) are already in scope for the final step.
+This skill runs under `workflow-worker`, so `<context-file>`, `<writer>` and `<topic>` (`spec-research`) are already in scope for the final step.
 
 ## What you may change
 
@@ -133,8 +133,7 @@ moves on once there's a spec.
 
 ### 6 — Report
 
-Use the `write-scratch-deliverable` skill to write your deliverable to the `Spec Research`
-section. Write a short markdown summary first (two to six lines): what you found or wrote, from
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`) to write your deliverable. Write a short markdown summary first (two to six lines): what you found or wrote, from
 what, and anything the user should know before approving. End with this JSON object on its own
 line, as the last line:
 

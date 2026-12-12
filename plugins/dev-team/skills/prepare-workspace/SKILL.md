@@ -13,7 +13,7 @@ context file. Don't search for a spec or query a tracker here; use what research
 
 - `<work-item-id>`
 
-This skill runs under `workflow-worker`, so `<context-file>` and `<write-section>` (`Planner__workspace-setup`) are already in scope for the final step.
+This skill runs under `workflow-worker`, so `<context-file>`, `<writer>` and `<topic>` (`workspace-setup`) are already in scope for the final step.
 
 ## Steps
 
@@ -54,6 +54,5 @@ copy of an online document). If it doesn't, stop and report that, naming the pat
 
 ### 5 — Report
 
-Use the `write-scratch-deliverable` skill to write a short deliverable to the `Workspace Setup`
-section. Give the working branch, its base, and the commits you made (or "none"), then return
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`) to write a short deliverable. Give the working branch, its base, and the commits you made (or "none"), then return
 `successful`.

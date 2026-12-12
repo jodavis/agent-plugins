@@ -9,22 +9,33 @@ one entry:
     > more of the response
 
 Every line of the response is block-quoted (blank lines become a bare `>`). An entry begins at
-a header line and ends at the first line that is not block-quoted. A line `<!-- consumed -->`
-directly after the quote marks the entry as already acted on by the step machine. Anything
-else between entries is ignored.
+a header line and ends at the first line that is not block-quoted. A line
+`<!-- read: <reader>, <reader> -->` directly after the quote lists the readers that have read the
+entry (the step machine is the reader `step-machine`). The legacy `<!-- consumed -->` line loads
+as "read by step-machine". The header may end with ` [<writer identity>]`, the unique identity
+(`Developer-3f9a1c`) of the agent that wrote it. Anything else between entries is ignored.
 
 Step marker: one member can write several kinds of output (the Researcher writes spec research
 and readiness-check research), so the UniqueID is `<tag>-<hash>`. The tag (see TAGS)
 says which kind of output the entry is; step-machine lookups use the tag, not the member.
 """
 
+import contextlib
 import datetime
+import fcntl
+import os
 import re
+import tempfile
+import time
 import uuid
-from dataclasses import dataclass
 
-HEADER_RE = re.compile(r"^## (?P<name>[^()]+?) \((?P<ts>[^)]+)\) - (?P<id>\S+)$")
+HEADER_RE = re.compile(
+    r"^## (?P<name>[^()]+?) \((?P<ts>[^)]+)\) - (?P<id>\S+)(?: \[(?P<writer>[^\]]+)\])?$"
+)
 CONSUMED_MARKER = "<!-- consumed -->"
+READ_MARKER_RE = re.compile(r"^<!-- read: (?P<readers>.*) -->$")
+STEP_MACHINE = "step-machine"
+LOCK_TIMEOUT_SECONDS = 30.0
 
 # The one tag registry: tag -> (member that normally writes it, legacy `<!-- section:X -->`
 # name it replaced). "Fix N" legacy sections are handled in legacy_tag.
@@ -45,6 +56,7 @@ TAGS = {
     "readiness-build": ("Script Runner", "Readiness Check Build Result"),
     "pr-url": ("Hacker", "PR URL"),
     "logs": ("Script Runner", "Logs"),
+    "question": ("Orchestrator", "Question"),
 }
 TAG_MEMBERS = {tag: member for tag, (member, _) in TAGS.items()}
 MEMBERS = frozenset(TAG_MEMBERS.values())
@@ -59,13 +71,33 @@ def legacy_tag(section_name: str) -> str | None:
     return None
 
 
-@dataclass
 class Entry:
-    name: str
-    timestamp: str
-    id: str
-    text: str
-    consumed: bool = False
+    def __init__(self, name, timestamp, id, text, consumed=False, writer="", read_by=()):
+        self.name = name
+        self.timestamp = timestamp
+        self.id = id
+        self.text = text
+        self.writer = writer
+        self.read_by = set(read_by)
+        if consumed:
+            self.read_by.add(STEP_MACHINE)
+
+    def __repr__(self):
+        return f"Entry({self.name!r}, {self.timestamp!r}, {self.id!r}, {self.text!r}, writer={self.writer!r}, read_by={sorted(self.read_by)!r})"
+
+    def __eq__(self, other):
+        return isinstance(other, Entry) and vars(self) == vars(other)
+
+    @property
+    def consumed(self) -> bool:
+        return STEP_MACHINE in self.read_by
+
+    @consumed.setter
+    def consumed(self, value: bool) -> None:
+        if value:
+            self.read_by.add(STEP_MACHINE)
+        else:
+            self.read_by.discard(STEP_MACHINE)
 
     @property
     def tag(self) -> str:
@@ -82,13 +114,25 @@ def new_id(tag: str = "") -> str:
     return f"{tag}-{short}" if tag else short
 
 
-def format_entry(name: str, timestamp: str, entry_id: str, text: str, consumed: bool = False) -> str:
-    lines = [f"## {name} ({timestamp}) - {entry_id}"]
+def format_entry(name: str, timestamp: str, entry_id: str, text: str, consumed: bool = False,
+                 writer: str = "", read_by=()) -> str:
+    readers = set(read_by)
+    if consumed:
+        readers.add(STEP_MACHINE)
+    header = f"## {name} ({timestamp}) - {entry_id}"
+    if writer and writer != name:
+        header += f" [{writer}]"
+    lines = [header]
     for line in text.strip("\n").split("\n"):
         lines.append(f"> {line}" if line != "" else ">")
-    if consumed:
-        lines.append(CONSUMED_MARKER)
+    if readers:
+        lines.append(f"<!-- read: {', '.join(sorted(readers))} -->")
     return "\n".join(lines) + "\n"
+
+
+def format_entry_obj(entry: Entry) -> str:
+    return format_entry(entry.name, entry.timestamp, entry.id, entry.text,
+                        writer=entry.writer, read_by=entry.read_by)
 
 
 def parse_entries(body: str) -> list[Entry]:
@@ -106,12 +150,88 @@ def parse_entries(body: str) -> list[Entry]:
             line = lines[i]
             text_lines.append(line[2:] if line.startswith("> ") else line[1:])
             i += 1
-        consumed = False
-        if i < len(lines) and lines[i].strip() == CONSUMED_MARKER:
-            consumed = True
-            i += 1
-        entries.append(Entry(m["name"], m["ts"], m["id"], "\n".join(text_lines), consumed))
+        read_by: set = set()
+        if i < len(lines):
+            marker = lines[i].strip()
+            rm = READ_MARKER_RE.match(marker)
+            if marker == CONSUMED_MARKER:
+                read_by = {STEP_MACHINE}
+                i += 1
+            elif rm:
+                read_by = {r.strip() for r in rm["readers"].split(",") if r.strip()}
+                i += 1
+        entries.append(Entry(m["name"], m["ts"], m["id"], "\n".join(text_lines),
+                             writer=m["writer"] or "", read_by=read_by))
     return entries
+
+
+def split_head(text: str) -> tuple[str, str]:
+    """Split a context file into (head, body): the head is everything before the first entry
+    header (frontmatter, title, Project Configuration); the body starts at that header."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if HEADER_RE.match(line):
+            return "\n".join(lines[:i]) + ("\n" if i else ""), "\n".join(lines[i:])
+    return text, ""
+
+
+def render_file(head: str, entries: list[Entry]) -> str:
+    head = head.rstrip("\n")
+    parts = [head + "\n"] if head else []
+    parts += [format_entry_obj(e) for e in entries]
+    return "\n".join(parts)
+
+
+@contextlib.contextmanager
+def file_lock(path, timeout: float = LOCK_TIMEOUT_SECONDS):
+    """Exclusive lock on a sibling `<file>.lock`; fails with TimeoutError after `timeout`."""
+    lock_path = f"{path}.lock"
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"could not lock {path} within {timeout:.0f}s")
+                time.sleep(0.02)
+        yield
+    finally:
+        os.close(fd)
+
+
+def atomic_write(path, text: str) -> None:
+    """Write via a temp file in the same directory, then os.replace."""
+    directory = os.path.dirname(os.fspath(path)) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ctx-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+WRITER_RE = re.compile(r"^(?P<type>.+?)(?:-[0-9a-f]{4,})?$")
+
+
+def writer_member(writer: str) -> str:
+    """Member name for a writer identity: `Script_Runner-3f9a1c` -> `Script Runner`."""
+    return WRITER_RE.match(writer)["type"].replace("_", " ")
+
+
+def open_question(entries: list[Entry]) -> Entry | None:
+    """The latest `question`-tagged entry, if no `User` entry comes after it."""
+    for entry in reversed(entries):
+        if entry.name == "User":
+            return None
+        if entry.tag == "question":
+            return entry
+    return None
 
 
 def latest(entries: list[Entry], name: str) -> Entry | None:

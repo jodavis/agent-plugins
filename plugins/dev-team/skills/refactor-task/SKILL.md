@@ -93,8 +93,8 @@ Which ones, and confirmation their coverage still maps back to step 1's baseline
 Any scenario whose asserted behavior changed, with justification. Omit this section if there are
 none.
 
-Use the `write-scratch-deliverable` skill to write this summary in place of returning it as chat
-text.
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
+to write this summary in place of returning it as chat text.
 
 ## Skills
 
@@ -105,4 +105,4 @@ text.
   the project documents its own (step 3)
 - `code-change-expectations` — the build/test command convention, scoped to this task (step 4)
 - `commit-changes` — the single commit in step 6
-- `write-scratch-deliverable` — the report hand-off in step 7
+- `use-context-file` — the write script for the report hand-off in step 7

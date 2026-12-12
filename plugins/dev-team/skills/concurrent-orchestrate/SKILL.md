@@ -208,8 +208,11 @@ task's `agent_id` it came from:
   no matter what the progress text names (pushing, creating a PR, posting a review, anything
   else); this pipeline runs autonomously and that step already decided it's safe — and keep
   tracking the task as live.
-- **Question:** ask the user directly, then `SendMessage(to: <agent_id>, message: <their answer>)`
-  once they respond, and keep tracking the task as live.
+- **Question** (`question: open`): read the question from that task's own context file with
+  `use-context-file`'s `context_get_question.py`, ask the user directly, record their answer
+  verbatim as a `User` entry (`context_write.py --writer User --topic user-input`; see
+  `workflow-orchestrate/SKILL.md` step 3), then `SendMessage(to: <agent_id>, message:
+  "continue")`, and keep tracking the task as live.
 - **Terminal, success:** run step 2e below for this task_id, then stop tracking it as live.
 - **Terminal, failure or an unexpected report:** report it to the user in detail (task_id and the
   full response) immediately — don't wait for `concurrent_schedule.py`'s own later `blocked`/

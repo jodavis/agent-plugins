@@ -13,7 +13,7 @@ description: Only use when instructed.
 
 The context file is a Markdown file with YAML frontmatter, a `Project Configuration` section, and then a
 chat-style discussion: entries headed `## <Member> (<DateTime>) - <tag>-<id>` whose content is block-quoted.
-An entry followed by `<!-- consumed -->` was already acted on by the step machine. Read the latest entry
+An entry whose `<!-- read: ... -->` line lists `step-machine` was already acted on by the step machine. Read the discussion with the `use-context-file` read script (never open the file to read it), then take the latest entry
 with the relevant tag (e.g. `review-notes-`, `work-`) where this skill says "section". Frontmatter fields relevant to troubleshooting:
 
 | Field | Description |
@@ -108,7 +108,7 @@ first).
 1. Read the context file. Check `troubleshooter_input` — if non-empty, the user has answered a question
    from a prior call; use that answer to decide what to do next.
 2. Identify the trigger from `--problem` and note any relevant counter fields.
-3. Read the `<!-- section:... -->` blocks for the failing step to see what the agent produced (or failed to produce).
+3. Read the discussion entries (read script, `--tag <step tag>`) for the failing step to see what the agent produced (or failed to produce).
 4. If needed, read plugin source files in the dev-team plugin directory to understand what a step expects.
 
 ## Fix strategies

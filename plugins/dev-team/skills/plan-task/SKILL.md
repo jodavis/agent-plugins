@@ -41,5 +41,5 @@ Use the `write-task-brief` skill, providing:
 - The spec section (task context from step 2)
 - The combined findings from both codebase-search passes (step 3)
 
-Use the `write-scratch-deliverable` skill to write the task brief in place of returning it as
-chat text.
+Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
+to write the task brief in place of returning it as chat text.

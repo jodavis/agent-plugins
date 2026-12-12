@@ -1,0 +1,81 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from context_chat import Entry, format_entry, parse_entries  # noqa: E402
+
+TS = "2026-12-12T04:12:33-08:00"
+
+
+def test_context_chat_roundtrip_writer_identity_in_header():
+    out = parse_entries(format_entry("Developer", TS, "work-abc123", "hi", writer="Developer-3f9a1c"))
+
+    assert (out[0].name, out[0].writer, out[0].id) == ("Developer", "Developer-3f9a1c", "work-abc123")
+
+
+def test_context_chat_legacy_header_without_writer_has_empty_writer():
+    out = parse_entries(f"## Hacker ({TS}) - work-abc123\n> hi\n")
+
+    assert out[0].writer == ""
+
+
+def test_context_chat_roundtrip_read_markers_are_per_reader():
+    out = parse_entries(format_entry("User", TS, "a-1", "hi", read_by={"top-level", "step-machine"}))
+
+    assert out[0].read_by == {"top-level", "step-machine"}
+    assert out[0].consumed is True
+
+
+def test_context_chat_legacy_consumed_marker_loads_as_read_by_step_machine():
+    out = parse_entries(f"## User ({TS}) - a-1\n> hi\n<!-- consumed -->\n")
+
+    assert out[0].read_by == {"step-machine"}
+
+
+def test_context_chat_consumed_setter_toggles_only_step_machine():
+    e = Entry("User", TS, "a-1", "x", read_by={"other"})
+    e.consumed = True
+    assert e.read_by == {"other", "step-machine"}
+    e.consumed = False
+    assert e.read_by == {"other"}
+
+
+def test_context_chat_writer_member_strips_hex_suffix_and_underscores():
+    from context_chat import writer_member
+    assert writer_member("Developer-3f9a1c") == "Developer"
+    assert writer_member("Script_Runner-3f9a1c") == "Script Runner"
+    assert writer_member("User") == "User"
+
+
+def test_context_chat_open_question_none_open_answered_and_sequential():
+    from context_chat import open_question
+    q1 = Entry("Orchestrator", TS, "question-1", "Question for the user: a")
+    q2 = Entry("Orchestrator", TS, "question-2", "Question for the user: b")
+    u = Entry("User", TS, "user-input-1", "ans")
+
+    assert open_question([]) is None
+    assert open_question([Entry("Hacker", TS, "work-1", "x")]) is None
+    assert open_question([q1]) is q1
+    assert open_question([q1, u]) is None
+    assert open_question([q1, u, q2]) is q2
+
+
+def test_context_chat_file_lock_times_out_when_held(tmp_path):
+    from context_chat import file_lock
+    f = tmp_path / "c.md"
+    with file_lock(f):
+        with pytest.raises(TimeoutError):
+            with file_lock(f, timeout=0.2):
+                pass
+
+
+def test_context_chat_atomic_write_replaces_content_and_leaves_no_temp_files(tmp_path):
+    from context_chat import atomic_write
+    f = tmp_path / "c.md"
+    f.write_text("old")
+    atomic_write(f, "new")
+    assert f.read_text() == "new"
+    assert [p.name for p in tmp_path.iterdir()] == ["c.md"]

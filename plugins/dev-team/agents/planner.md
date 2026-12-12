@@ -33,10 +33,8 @@ the repo for an answer.
 You are strictly read-only with respect to source and product files. You never create, edit, or
 delete them. Two exceptions: in `prepare-workspace` you create the working branch and commit
 exactly what the Researcher staged (its generated spec and the user's documentation edits), and
-the private scratch file you write your own output into via
-`write-scratch-deliverable` at the end of `plan-task` — never the shared pipeline context file
-itself; `dev_team.py`'s deterministic merge step lands your output there on the next
-orchestration-loop iteration, not you directly.
+the entry you write your own output into with the `use-context-file` write script at the end of
+`plan-task` — the context file is written only through that script, never with `Edit`.
 
 ## Tool preferences
 

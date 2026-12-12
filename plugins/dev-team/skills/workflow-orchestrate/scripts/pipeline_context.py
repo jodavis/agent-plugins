@@ -8,7 +8,8 @@ import dataclasses
 from dataclasses import dataclass, field
 
 from context_chat import (
-    Entry, HEADER_RE, TAG_MEMBERS, format_entry, legacy_tag, new_id, now_timestamp, parse_entries,
+    Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, file_lock, format_entry_obj,
+    legacy_tag, new_id, now_timestamp, open_question, parse_entries, split_head,
 )
 
 # per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
@@ -212,11 +213,34 @@ class PipelineContext:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
 
         self._sync_entries()
-        for entry in self.entries:
-            lines.append(format_entry(entry.name, entry.timestamp, entry.id, entry.text, entry.consumed))
-
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        with file_lock(path):
+            self.entries = self._merge_disk_entries(path)
+            for entry in self.entries:
+                lines.append(format_entry_obj(entry))
+            atomic_write(path, "\n".join(lines) + "\n")
+
+    def _merge_disk_entries(self, path):
+        """Entries other writers (the write script) added or changed since load() must survive
+        this rewrite. The disk entry wins (text, writer, other readers' markers); our entries
+        not yet on disk are appended; our step-machine read marker carries over only when the
+        entry's text is unchanged on disk."""
+        try:
+            disk = parse_entries(split_head(path.read_text(encoding="utf-8"))[1])
+        except FileNotFoundError:
+            return self.entries
+        ours = {e.id: e for e in self.entries}
+        merged = []
+        for d in disk:
+            mine = ours.pop(d.id, None)
+            if mine is not None and mine.consumed and mine.text.strip() == d.text.strip():
+                d.read_by.add(STEP_MACHINE)
+            merged.append(d)
+        merged.extend(e for e in self.entries if e.id in ours)
+        return merged
+
+    def open_question(self):
+        return open_question(self.entries)
 
     @classmethod
     def load(cls, path):
