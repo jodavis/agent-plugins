@@ -133,15 +133,13 @@ run the troubleshooter agent (see "Running the troubleshooter agent" below) with
     subagent_type: "dev-team:developer",
     prompt: "Invoke the `workflow-worker` skill with arguments:
   --context-file <task_context_file>
-  --write-section Post-Handoff Fix <n>
+  --write-section Developer__work
   --skill fix-pr
   --skill-args <task_work_item_id>"
   )
   ```
-  `Post-Handoff Fix <n>` is a section name on that task's own context file, distinct from the
-  pre-hand-off pipeline's own `Fix N` numbering — start `<n>` at 1 for this run and increment it
-  for each such spawn, regardless of which task it's for (one counter for the whole epic-wide
-  session, not one per task). If the spawn reports anything other than `successful`, run the
+  `Developer__work` appends a Developer chat entry to that task's own context file, after the
+  pre-hand-off pipeline's own entries (the context file is append-only, so no numbering is needed). If the spawn reports anything other than `successful`, run the
   troubleshooter agent with problem `"monitor-prs step 2b: fix-pr spawn for task
   <task_work_item_id> reported <status>"` — do not retry automatically yourself. Otherwise,
   return to step 2a.
@@ -196,18 +194,17 @@ Agent(
   subagent_type: "dev-team:developer",
   prompt: "Invoke the `workflow-worker` skill with arguments:
 --context-file <task_context_file>
---write-section Rebase Conflict <n>
+--write-section Developer__work
 --skill resolve-rebase-conflict
 --skill-args <task's brief/spec context text>"
 )
 ```
 
-(`<n>` increments the same way `Post-Handoff Fix <n>` does — once per conflict resolved during
-this run, across the whole epic, not per task.) If the spawn itself reports anything other than
+If the spawn itself reports anything other than
 `successful`, run the troubleshooter agent with problem `"monitor-prs step 3:
 resolve-rebase-conflict spawn for task <conflicting_task_id> reported <status>"`.
 
-Otherwise, read the content the spawned agent wrote to `Rebase Conflict <n>` in
+Otherwise, read the latest Developer entry the spawned agent appended to
 `<task_context_file>` — this is `resolve-rebase-conflict`'s own `"resolved"` or `"unresolved"`
 verdict, distinct from the spawn's generic `successful` status:
 
@@ -322,14 +319,13 @@ route through it.
     subagent_type: "dev-team:developer",
     prompt: "Invoke the `workflow-worker` skill with arguments:
   --context-file <task_context_file>
-  --write-section Post-Handoff Fix <n>
+  --write-section Developer__work
   --skill fix-pr
   --skill-args <task_work_item_id>"
   )
   ```
-  `Post-Handoff Fix <n>` is a section name on that task's own context file — start `<n>` at 1 for
-  this run and increment it for each such spawn, regardless of which PR it's for (one counter for
-  the whole PR-mode session, not one per PR). If the spawn reports anything other than
+  `Developer__work` appends a Developer chat entry to that task's own context file (the context
+  file is append-only, so no numbering is needed). If the spawn reports anything other than
   `successful`, run the troubleshooter agent (see "Running the troubleshooter agent" below,
   PR-mode case) with problem `"monitor-prs PR mode: fix-pr spawn for task <task_work_item_id>
   reported <status>"` — do not retry automatically yourself. Otherwise, return to 1a.
