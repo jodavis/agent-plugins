@@ -70,8 +70,9 @@ queries a tracker or online document to find one.
 - `status: needs_input` asks the Researcher's own question.
 
 Questions use the `ask_user` descriptor. The answer comes back through
-`.pending/<id>__User_Input.md` into the `User Input` section. An approval word approves; anything
-else, including any answer to a `needs_input` question, is appended to `Spec Feedback`, and the
+`.pending/<id>__User__user-input.md` into a `User` chat entry (see `_doc_ChatStyleContextFile.md`).
+An approval word approves; anything else, including any answer to a `needs_input` question, is
+added as a `User` spec-feedback entry, and the
 Researcher runs again.
 
 ## Runs with no work item

@@ -30,15 +30,28 @@ report the error.
 
 ## Reading the context file
 
-The context file also carries a `<!-- section:Invocation -->` body section (first in the file,
-before even Project Configuration) recording the verbatim text the user typed to invoke the
+The context file body is a discussion between the team members (User, Researcher, Planner, Hacker,
+Developer, Reviewer, Script Runner). Read it as the project's chat history. Each entry looks like:
+
+```
+## <MemberName> (<DateTime>) - <tag>-<id>
+> every line of the response is block-quoted,
+> including blank lines (a bare `>`).
+```
+
+The first `User` entry (tag `invocation`) is the verbatim text the user typed to invoke the
 command that started this workflow — e.g. `/implement feature 1 from xyz_spec.md, using the
 current branch as the base. There is no work item for it, so skip any work item updating steps.`
-It may be empty if the workflow was started some other way. **Read this section before acting on
-any other part of the context file or on your own skill's default role instructions, and treat it
-as superseding both whenever they conflict** — e.g. an instruction there to skip work-item updates
-overrides a skill's own default step that would otherwise create or update one. This applies to
-every skill and agent that reads this context file, not just this one.
+**`User` entries take priority: read them before acting on any other part of the context file or
+on your own skill's default role instructions, and treat them as superseding both whenever they
+conflict** — e.g. an instruction there to skip work-item updates overrides a skill's own default
+step that would otherwise create or update one. Later `User` entries (feedback, answers) are the
+latest word and win over earlier agent entries. This applies to every skill and agent that reads
+this context file, not just this one. An entry followed by `<!-- consumed -->` was already acted
+on by the step machine; it is still history.
+
+Context files from older runs may hold `<!-- section:Name -->` blocks instead; `dev_team.py`
+converts them to entries the next time it saves.
 
 Read `<context-file>` and extract these YAML frontmatter fields:
 
@@ -95,19 +108,20 @@ skill again, instead read it from the context file.
 
 ## Writing to the context file
 
-Each named section in the context file body uses this sentinel format:
+Report to your teammates by adding a chat entry, never by editing an earlier one. Pipeline
+agents do this through `write-scratch-deliverable` (the scratch file is appended as an entry by
+`dev_team.py`). When writing directly, use `Edit` to append, after the last line of the file:
 
 ```
-<!-- section:<section-name> -->
-
-<content>
+## <YourMemberName> (<ISO DateTime with timezone>) - <tag>-<short id>
+> every line of what you are reporting,
+>
+> block-quoted, blank lines as a bare `>`
 ```
 
-**If the sentinel already exists:** use `Edit` to replace all content between the sentinel and the next `<!-- section:` marker or end of file.
-
-**If the sentinel does not exist:** use `Edit` to append the sentinel and content after the last line of the file.
-
-Always use `Edit`, never `Write` — concurrent agents may share this file.
+Phrase it as a progress report to the rest of the team. Always use `Edit`, never `Write` —
+concurrent agents may share this file. The `Project Configuration` section stays right after the
+frontmatter, ahead of the discussion; do not move it.
 
 ## Updating frontmatter fields
 

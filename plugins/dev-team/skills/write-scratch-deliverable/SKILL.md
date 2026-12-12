@@ -11,10 +11,16 @@ description: Only use when instructed.
 - `<pending-dir>` = `<context-file>`'s parent directory, plus `.pending/`. Create it first if it
   doesn't already exist — `mkdir -p "<pending-dir>"` via `Bash`. Do not assume `Write` creates
   missing parent directories itself.
-- `<section-slug>` = `<write-section>` with every space replaced by `_` (e.g. `Post-Handoff Fix 3`
-  → `Post-Handoff_Fix_3`). No section name this pipeline uses contains a literal underscore, so
-  this substitution is unambiguous for `dev_team.py`'s `merge_pending_deliverables()` to reverse.
+- `<write-section>` is the team-member name you are reporting as, optionally followed by `__` and
+  a step marker tag (e.g. `Researcher__spec-research`, `Script_Runner__validate-result`).
+  `<section-slug>` = `<write-section>` with every space replaced by `_`. No member name or tag
+  contains a literal underscore, so this is unambiguous for `dev_team.py`'s
+  `merge_pending_deliverables()` to reverse.
 - The scratch file path is `<pending-dir>/<work-item-id>__<section-slug>.md`.
+- `merge_pending_deliverables()` appends your deliverable to the context file as a chat entry
+  (`## <MemberName> (<DateTime>) - <tag>-<id>`, every line block-quoted). Write it as a progress
+  report to your teammates, not as a form to fill in. Never write the header or the `>` prefixes
+  yourself.
 
 ### 2 — Write the deliverable
 

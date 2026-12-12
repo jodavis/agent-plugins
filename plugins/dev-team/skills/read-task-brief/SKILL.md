@@ -18,7 +18,7 @@ files in the next steps.
 
 ### 2 — Read the task brief
 
-Read the context file. Locate the `<!-- section:Researcher Brief -->` sentinel and extract all content that follows it until the next `<!-- section:` marker or end of file.
+Read the context file. Locate the latest `Planner` chat entry whose ID starts with `brief-` (header `## Planner (<DateTime>) - brief-<id>`) and extract its block-quoted content with the leading `> ` removed. For an older context file, a `<!-- section:Researcher Brief -->` sentinel holds the brief instead.
 
 Return the extracted content as the **task brief** — or empty content if no task brief section
 is found. This skill never stops or reports an error on a missing brief itself: whether that's

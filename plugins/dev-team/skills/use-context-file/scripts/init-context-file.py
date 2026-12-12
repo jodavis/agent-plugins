@@ -4,9 +4,9 @@
 Usage: init-context-file.py <work-item-id> <context-file> [--invocation-prompt <text>]
            [--untracked] [--plan-file <path>] [--source-checkout <path>]
 
-Creates the file with default frontmatter if it does not already exist, with the
-verbatim invocation prompt (if given) as its first body section and the merged
-project configuration embedded as its second — the latter computed once here so
+Creates the file with default frontmatter if it does not already exist, with the merged
+project configuration embedded right after it, followed by the verbatim invocation prompt
+(if given) as the discussion's first entry, from `User` — the configuration computed once here so
 callers never need to invoke get-project-configuration themselves for a context file
 that already has one. Creates parent directories as needed. Exits non-zero on error.
 
@@ -37,7 +37,11 @@ _MERGE_CONFIG_SCRIPTS_DIR = (
     Path(__file__).resolve().parent.parent.parent / "get-project-configuration" / "scripts"
 )
 
+_CHAT_SCRIPTS_DIR = Path(__file__).resolve().parent.parent.parent / "workflow-orchestrate" / "scripts"
+
 sys.path.insert(0, str(_MERGE_CONFIG_SCRIPTS_DIR))
+sys.path.insert(0, str(_CHAT_SCRIPTS_DIR))
+from context_chat import format_entry, new_id, now_timestamp  # noqa: E402
 from merge_config import YamlParseError, build_merged_config  # noqa: E402
 
 
@@ -78,12 +82,14 @@ def main() -> None:
         plan_file=args.plan_file,
         source_checkout=args.source_checkout,
     )
-    if args.invocation_prompt:
-        content += f"\n<!-- section:Invocation -->\n\n{args.invocation_prompt.strip()}\n"
     content += (
         "\n<!-- section:Project Configuration -->\n\n"
         f"{json.dumps(config, indent=2)}\n"
     )
+    if args.invocation_prompt:
+        content += "\n" + format_entry(
+            "User", now_timestamp(), new_id("invocation"), args.invocation_prompt
+        )
     context_path.write_text(content, encoding="utf-8")
 
 

@@ -1,11 +1,31 @@
 """PipelineContext dataclass and its save()/load() persistence to/from a
-markdown file with YAML-ish frontmatter plus named '<!-- section:Name -->'
-body sections.
+markdown file: YAML-ish frontmatter, the Project Configuration section, then a chat-style
+discussion of entries (see context_chat.py). Legacy '<!-- section:Name -->' files still load.
 """
 
 import datetime
 import dataclasses
 from dataclasses import dataclass, field
+
+from context_chat import (
+    Entry, HEADER_RE, TAG_MEMBERS, format_entry, legacy_tag, new_id, now_timestamp, parse_entries,
+)
+
+# per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
+SINGULAR_SLOTS = {
+    "invocation_prompt": "invocation",
+    "workspace_setup": "workspace-setup",
+    "brief": "brief",
+    "review_notes": "review-notes",
+    "last_failure": "last-failure",
+    "readiness_check_review": "readiness-review",
+    "readiness_check_research": "readiness-research",
+    "readiness_check_build_result": "readiness-build",
+    "validate_result": "validate-result",
+    "refactor_summary": "refactor-summary",
+    "spec_research": "spec-research",
+    "user_input": "user-input",
+}
 
 # Fields tagged frontmatter=True below are populated explicitly from YAML
 # frontmatter in load(); KNOWN_FRONTMATTER_KEYS (derived at the bottom of this
@@ -14,6 +34,8 @@ from dataclasses import dataclass, field
 # out of sync as fields are added — there's no separate list to remember to
 # update.
 FRONTMATTER_FIELD = {"frontmatter": True}
+
+_EMPTY_SNAPSHOT = {"singular": {}, "work_summaries": [], "spec_feedback": "", "build_log": "", "test_log": ""}
 
 
 @dataclass
@@ -62,6 +84,87 @@ class PipelineContext:
     spec_research: str = ""
     spec_feedback: str = ""
     user_input: str = ""
+    entries: list = field(default_factory=list, repr=False)
+    _snapshot: dict = field(default_factory=dict, repr=False)
+
+    def _derive(self):
+        """Populate the per-step fields (a view over the chat entries) from self.entries."""
+        for fname, tag in SINGULAR_SLOTS.items():
+            e = self._active(tag)
+            setattr(self, fname, e.text.strip() if e else "")
+        self.work_summaries = [e.text.strip() for e in self.entries if e.tag == "work"]
+        self.spec_feedback = "\n\n".join(
+            e.text.strip() for e in self.entries if e.tag == "spec-feedback" and not e.consumed
+        )
+        self._snapshot = {
+            "singular": {f: getattr(self, f) for f in SINGULAR_SLOTS},
+            "work_summaries": list(self.work_summaries),
+            "spec_feedback": self.spec_feedback,
+            "build_log": self.build_log,
+            "test_log": self.test_log,
+        }
+
+    def _active(self, tag):
+        for e in reversed(self.entries):
+            if e.tag == tag and not e.consumed:
+                return e
+        return None
+
+    def _append(self, tag, text, name=None):
+        self.entries.append(Entry(name or TAG_MEMBERS[tag], now_timestamp(), new_id(tag), text.strip()))
+
+    def _sync_entries(self):
+        """Turn changes made to the per-step fields since load() into chat entries: a field set
+        to a new value appends an entry (and consumes the previous one); a field cleared marks
+        the active entry consumed. A context that was never loaded diffs against an empty
+        baseline, so everything set on it is new.
+
+        Mutation contract: only the net change between load() and save() is recorded, compared
+        on stripped text. Setting a field back to its loaded value (for example clearing then
+        re-setting the same text) records nothing, and work_summaries is append-only: edits to
+        existing items are ignored."""
+        snap = self._snapshot or _EMPTY_SNAPSHOT
+        for fname, tag in SINGULAR_SLOTS.items():
+            cur = getattr(self, fname).strip()
+            if cur == snap["singular"].get(fname, ""):
+                continue
+            self._consume_all(tag)
+            if cur:
+                self._append(tag, cur)
+        old_work = snap["work_summaries"]
+        for i, text in enumerate(self.work_summaries[len(old_work):], start=len(old_work)):
+            if text.strip():
+                self._append("work", text, "Hacker" if i == 0 else "Developer")
+        self._sync_spec_feedback(snap["spec_feedback"])
+        links = [
+            f"{label}: {value}"
+            for label, value, old in (
+                ("Build log", self.build_log, snap["build_log"]),
+                ("Test log", self.test_log, snap["test_log"]),
+            )
+            if value and value != old
+        ]
+        if links:
+            self._append("logs", "\n".join(links))
+        self._derive()
+
+    def _consume_all(self, tag):
+        for e in self.entries:
+            if e.tag == tag:
+                e.consumed = True
+
+    def _sync_spec_feedback(self, old_fb):
+        """Feedback accumulates: text appended to the old value becomes a new entry; any other
+        change replaces the pending feedback."""
+        new_fb = self.spec_feedback.strip()
+        if new_fb == old_fb:
+            return
+        if old_fb and new_fb.startswith(old_fb):
+            self._append("spec-feedback", new_fb[len(old_fb):])
+            return
+        self._consume_all("spec-feedback")
+        if new_fb:
+            self._append("spec-feedback", new_fb)
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()
@@ -105,60 +208,12 @@ class PipelineContext:
             "",
         ]
 
-        if self.invocation_prompt:
-            lines += ["<!-- section:Invocation -->", "", self.invocation_prompt.strip(), ""]
-
         if self.project_configuration:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
 
-        if self.spec_research:
-            lines += ["<!-- section:Spec Research -->", "", self.spec_research.strip(), ""]
-
-        if self.spec_feedback:
-            lines += ["<!-- section:Spec Feedback -->", "", self.spec_feedback.strip(), ""]
-
-        if self.user_input:
-            lines += ["<!-- section:User Input -->", "", self.user_input.strip(), ""]
-
-        if self.workspace_setup:
-            lines += ["<!-- section:Workspace Setup -->", "", self.workspace_setup.strip(), ""]
-
-        if self.brief:
-            lines += ["<!-- section:Researcher Brief -->", "", self.brief.strip(), ""]
-
-        if self.work_summaries:
-            lines += ["<!-- section:Implementation Summary -->", "", self.work_summaries[0].strip(), ""]
-            for i, summary in enumerate(self.work_summaries[1:], start=1):
-                lines += [f"<!-- section:Fix {i} -->", "", summary.strip(), ""]
-
-        if self.review_notes:
-            lines += ["<!-- section:Review Notes -->", "", self.review_notes.strip(), ""]
-
-        if self.last_failure:
-            lines += ["<!-- section:Last Failure -->", "", self.last_failure.strip(), ""]
-
-        if self.readiness_check_review:
-            lines += ["<!-- section:Readiness Check Review -->", "", self.readiness_check_review.strip(), ""]
-
-        if self.readiness_check_research:
-            lines += ["<!-- section:Readiness Check Research -->", "", self.readiness_check_research.strip(), ""]
-
-        if self.readiness_check_build_result:
-            lines += ["<!-- section:Readiness Check Build Result -->", "", self.readiness_check_build_result.strip(), ""]
-
-        if self.validate_result:
-            lines += ["<!-- section:Validate Result -->", "", self.validate_result.strip(), ""]
-
-        if self.refactor_summary:
-            lines += ["<!-- section:Refactor Summary -->", "", self.refactor_summary.strip(), ""]
-
-        log_links = []
-        if self.build_log:
-            log_links.append(f"- Build: {self.build_log}")
-        if self.test_log:
-            log_links.append(f"- Tests: {self.test_log}")
-        if log_links:
-            lines += ["<!-- section:Logs -->", ""] + log_links + [""]
+        self._sync_entries()
+        for entry in self.entries:
+            lines.append(format_entry(entry.name, entry.timestamp, entry.id, entry.text, entry.consumed))
 
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -232,26 +287,17 @@ class PipelineContext:
         ctx.extra_frontmatter = {
             k: v for k, v in meta.items() if k not in KNOWN_FRONTMATTER_KEYS
         }
-        ctx.invocation_prompt = sections.get("Invocation", "")
+        body = "\n".join(lines[body_start:])
         ctx.project_configuration = sections.get("Project Configuration", "")
-        ctx.workspace_setup = sections.get("Workspace Setup", "")
-        ctx.brief = sections.get("Researcher Brief", "")
-        ctx.review_notes = sections.get("Review Notes", "")
-        ctx.last_failure = sections.get("Last Failure", "")
-        ctx.readiness_check_review = sections.get("Readiness Check Review", "")
-        ctx.readiness_check_research = sections.get("Readiness Check Research", "")
-        ctx.readiness_check_build_result = sections.get("Readiness Check Build Result", "")
-        ctx.validate_result = sections.get("Validate Result", "")
-        ctx.refactor_summary = sections.get("Refactor Summary", "")
-        ctx.spec_research = sections.get("Spec Research", "")
-        ctx.spec_feedback = sections.get("Spec Feedback", "")
-        ctx.user_input = sections.get("User Input", "")
-        if "Implementation Summary" in sections:
-            ctx.work_summaries = [sections["Implementation Summary"]]
-            i = 1
-            while f"Fix {i}" in sections:
-                ctx.work_summaries.append(sections[f"Fix {i}"])
-                i += 1
+        ctx.entries = parse_entries(body)
+        # Legacy (pre-chat) files: convert each named section into an entry.
+        for name, content in sections.items():
+            tag = legacy_tag(name)
+            if tag is None or not content.strip():
+                continue
+            member = "Developer" if name.startswith("Fix ") else TAG_MEMBERS[tag]
+            ctx.entries.append(Entry(member, now_timestamp(), new_id(tag), content.strip()))
+        ctx._derive()
 
         return ctx
 
@@ -275,6 +321,12 @@ def _parse_sections(body: str) -> dict[str, str]:
             if current_heading is not None:
                 sections[current_heading] = "\n".join(current_lines).strip()
             current_heading = line[len("<!-- section:"):-len(" -->")].strip()
+            current_lines = []
+        elif HEADER_RE.match(line):
+            # A chat entry ends whatever sentinel section came before it.
+            if current_heading is not None:
+                sections[current_heading] = "\n".join(current_lines).strip()
+            current_heading = None
             current_lines = []
         elif current_heading is not None:
             current_lines.append(line)

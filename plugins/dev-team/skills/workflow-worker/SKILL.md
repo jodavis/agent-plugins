@@ -7,7 +7,7 @@ description: Only use when instructed.
 ## Arguments
 
 - `--context-file` — absolute path to the workflow context file (e.g. `~/.dev-team/org/repo/PROJ-123.md`)
-- `--write-section` — name of the section to write output to (e.g. `Researcher Brief`)
+- `--write-section` — the team member (plus step marker) whose chat entry carries the output (e.g. `Planner__brief`)
 - `--skill` — name of the skill to invoke
 - `--skill-args` — (optional) arguments to pass to the skill
 

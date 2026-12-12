@@ -20,8 +20,7 @@ follow the user's instructions to write one.
 - `<work-item-id>`: the run's ID. It's a tracker key for a tracked work item, or a natural slug
   (e.g. `add-csv-export`) when `/implement` was given no work item.
 
-This skill runs under `workflow-worker`, so `<context-file>` and `<write-section>` (`Spec
-Research`) are already in scope for the final step.
+This skill runs under `workflow-worker`, so `<context-file>` and `<write-section>` (`Researcher__spec-research`) are already in scope for the final step.
 
 ## What you may change
 

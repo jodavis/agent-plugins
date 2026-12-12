@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
+from context_chat import MEMBERS, TAG_MEMBERS, TAGS, format_entry, legacy_tag, new_id, now_timestamp, parse_entries
 from pipeline_context import PipelineContext
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
@@ -82,45 +83,28 @@ def compute_context_path(work_item_id: str, repo_slug: str) -> Path:
 # the context file is loaded.
 
 _PENDING_DIR_NAME = ".pending"
-_SECTION_SENTINEL_PREFIX = "<!-- section:"
-_SECTION_SENTINEL_SUFFIX = " -->"
-
-
-def _replace_or_append_section(context_text: str, section_name: str, content: str) -> str:
-    """Deterministic counterpart to the Edit-based sentinel-replace-or-append convention
-    `workflow-worker`/`use-context-file` describe for agent-driven writes: replace everything
-    between `<!-- section:<section_name> -->` and the next `<!-- section:` marker (or end of
-    file), or append a new sentinel + content if it doesn't already exist."""
-    sentinel = f"{_SECTION_SENTINEL_PREFIX}{section_name}{_SECTION_SENTINEL_SUFFIX}"
-    lines = context_text.splitlines()
-    new_block = [sentinel, "", content.strip(), ""]
-
-    start = next((i for i, line in enumerate(lines) if line.strip() == sentinel), None)
-    if start is None:
-        if lines and lines[-1].strip() != "":
-            lines.append("")
-        lines.extend(new_block)
-        return "\n".join(lines) + "\n"
-
-    end = len(lines)
-    for j in range(start + 1, len(lines)):
-        stripped = lines[j].strip()
-        if stripped.startswith(_SECTION_SENTINEL_PREFIX) and stripped.endswith(_SECTION_SENTINEL_SUFFIX):
-            end = j
-            break
-    lines[start:end] = new_block
-    return "\n".join(lines) + "\n"
+def _parse_scratch_name(stem_after_prefix: str) -> tuple[str, str]:
+    """`<MemberName>[__<tag>]` (underscores stand in for spaces in the member name) ->
+    (member, tag). A bare legacy section name (e.g. `Spec_Research`, `Fix_2`, `User_Input`)
+    maps to the member and tag that own that section."""
+    parts = stem_after_prefix.split("__")
+    member = parts[0].replace("_", " ")
+    if len(parts) > 1:
+        return member, parts[1]
+    tag = legacy_tag(member)
+    if tag:
+        return ("Developer" if member.startswith("Fix ") else TAG_MEMBERS[tag]), tag
+    return member, ""
 
 
 def merge_pending_deliverables(context_path: Path, work_item_id: str) -> None:
-    """Merge every pending `<work-item-id>__<section-name>.md` scratch file in the context
-    file's sibling `.pending/` directory into the context file itself, then delete each one.
+    """Append every pending `<work-item-id>__<MemberName>[__<tag>].md` scratch file in the
+    context file's sibling `.pending/` directory to the context file as a chat entry
+    (`## <MemberName> (<ingestion time>) - <tag>-<id>`), then delete each one. Entries are only
+    ever appended, so earlier entries (including earlier ones from the same member) are kept.
 
-    `<section-name>` is the scratch filename's stem after the `<work-item-id>__` prefix, with
-    underscores standing in for the spaces in the real section name (no shipped section name
-    contains a literal underscore, so this mapping is unambiguous to reverse). A no-op — cheap
-    and safe to call unconditionally — when the `.pending/` directory doesn't exist or holds
-    nothing for this work item."""
+    A no-op — cheap and safe to call unconditionally — when the `.pending/` directory doesn't
+    exist or holds nothing for this work item."""
     pending_dir = context_path.parent / _PENDING_DIR_NAME
     if not pending_dir.is_dir():
         return
@@ -131,13 +115,24 @@ def merge_pending_deliverables(context_path: Path, work_item_id: str) -> None:
         return
 
     context_text = context_path.read_text(encoding="utf-8") if context_path.exists() else ""
+    if context_text and not context_text.endswith("\n"):
+        context_text += "\n"
+    merged_paths = []
     for scratch_path in scratch_paths:
-        section_name = scratch_path.stem[len(prefix):].replace("_", " ")
+        member, tag = _parse_scratch_name(scratch_path.stem[len(prefix):])
+        if member not in MEMBERS or (tag and tag not in TAGS):
+            # Not a name any step writes: keep the file for inspection, but out of the history.
+            print(f"warning: rejected scratch deliverable {scratch_path.name} "
+                  f"(unknown member or tag)", file=sys.stderr)
+            scratch_path.rename(scratch_path.with_suffix(".md.rejected"))
+            continue
+        merged_paths.append(scratch_path)
         content = scratch_path.read_text(encoding="utf-8")
-        context_text = _replace_or_append_section(context_text, section_name, content)
+        entry = format_entry(member, now_timestamp(), new_id(tag), content)
+        context_text += ("\n" if context_text else "") + entry
     context_path.write_text(context_text, encoding="utf-8")
 
-    for scratch_path in scratch_paths:
+    for scratch_path in merged_paths:
         scratch_path.unlink()
 
 
@@ -672,8 +667,8 @@ class ResearchStep(Step):
             "skill": "research-spec",
             "context_file": str(self._context_path),
             "args": ctx.work_item_id,
-            "read_sections": ["Invocation", "Spec Feedback"],
-            "write_section": "Spec Research",
+            "read_sections": ["invocation", "spec-feedback"],
+            "write_section": "Researcher__spec-research",
             "result_format": "located | generated | needs_input",
         }
 
@@ -748,8 +743,8 @@ class PrepareWorkspaceStep(Step):
             "skill": "prepare-workspace",
             "context_file": str(self._context_path),
             "args": ctx.work_item_id,
-            "read_sections": ["Invocation"],
-            "write_section": "Workspace Setup",
+            "read_sections": ["invocation"],
+            "write_section": "Planner__workspace-setup",
             "result_format": "successful",
         }]
 
@@ -787,7 +782,7 @@ class PlanStep(Step):
             "context_file": str(self._context_path),
             "args": f"{ctx.work_item_id} {ctx.spec_path}",
             "read_sections": [],
-            "write_section": "Researcher Brief",
+            "write_section": "Planner__brief",
             "result_format": "success | failed",
         }]
 
@@ -825,8 +820,8 @@ class BuildStep(Step):
             "skill": "implement-task",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
-            "read_sections": ["Researcher Brief"],
-            "write_section": "Implementation Summary",
+            "read_sections": ["brief"],
+            "write_section": "Hacker__work",
             "result_format": "success | failed",
         }]
 
@@ -857,9 +852,7 @@ class RefactorStep(Step):
         ctx = self._ctx
         if ctx.refactor_summary:
             return []
-        read_sections = ["Researcher Brief", "Implementation Summary"]
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+        read_sections = ["brief", "work"]
         return [{
             "action": "spawn_agent",
             "message": "Code is working. Developer is applying design and coding conventions.",
@@ -868,7 +861,7 @@ class RefactorStep(Step):
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
             "read_sections": read_sections,
-            "write_section": "Refactor Summary",
+            "write_section": "Developer__refactor-summary",
             "result_format": "success | failed",
         }]
 
@@ -913,7 +906,7 @@ class ValidateStep(Step):
             "message": "Running build and test validation.",
             "command": validate_command,
             "log_file": str(log_path),
-            "write_section": "Validate Result",
+            "write_section": "Script_Runner__validate-result",
             "result_format": "success | failed",
         }]
 
@@ -955,8 +948,11 @@ class CreatePrStep(Step):
         if self._pr_url_section_cache is None:
             text = self._context_path.read_text(encoding="utf-8")
             _, body = _parse_frontmatter(text)
-            sections = _parse_sections(body)
-            self._pr_url_section_cache = sections.get("PR URL", "")
+            entries = [e for e in parse_entries(body) if e.tag == "pr-url"]
+            if entries:
+                self._pr_url_section_cache = entries[-1].text.strip()
+            else:
+                self._pr_url_section_cache = _parse_sections(body).get("PR URL", "")
         return self._pr_url_section_cache
 
     def get_actions(self) -> list[dict]:
@@ -972,11 +968,9 @@ class CreatePrStep(Step):
             # _do_get_actions_and_exit() fall through to handle_results() in this same
             # invocation instead of exiting with a duplicate spawn_agent action.
             return []
-        read_sections = ["Researcher Brief", "Implementation Summary"]
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+        read_sections = ["brief", "work"]
         if ctx.refactor_summary:
-            read_sections.append("Refactor Summary")
+            read_sections.append("refactor-summary")
         return [{
             "action": "spawn_agent",
             "message": "Implementation complete. Hacker is creating a pull request.",
@@ -985,7 +979,7 @@ class CreatePrStep(Step):
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
             "read_sections": read_sections,
-            "write_section": "PR URL",
+            "write_section": "Hacker__pr-url",
             "result_format": "success | failed",
         }]
 
@@ -1030,8 +1024,8 @@ class ReviewStep(Step):
             "agent": "dev-team:reviewer",
             "skill": "dev-team:reviewing-a-pr",
             "context_file": str(self._context_path),
-            "read_sections": ["Researcher Brief"],
-            "write_section": "Review Notes",
+            "read_sections": ["brief"],
+            "write_section": "Reviewer__review-notes",
             "result_format": "success | failed",
         }]
 
@@ -1096,8 +1090,8 @@ class ReviewerReadinessCheckStep(Step):
             "skill": "review-readiness-check",
             "args": self._ctx.work_item_id,
             "context_file": str(self._context_path),
-            "read_sections": ["Researcher Brief"],
-            "write_section": "Readiness Check Review",
+            "read_sections": ["brief"],
+            "write_section": "Reviewer__readiness-review",
             "result_format": "success | failed",
         }]
 
@@ -1137,7 +1131,7 @@ class BuildValidationStep(Step):
             "action": "run_script",
             "command": command,
             "log_file": str(log_path),
-            "write_section": "Readiness Check Build Result",
+            "write_section": "Script_Runner__readiness-build",
             "result_format": "success | failed",
         }]
 
@@ -1242,14 +1236,12 @@ class FixStep(Step):
             return []
         if ctx.fix_iteration >= MAX_FIX_ITERATIONS:
             return []
-        write_section = f"Fix {completed}"
-        read_sections = ["Researcher Brief", "Last Failure"]
+        write_section = "Developer__work"
+        read_sections = ["brief", "last-failure"]
         if ctx.work_summaries:
-            read_sections.append("Implementation Summary")
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+            read_sections.append("work")
         if ctx.refactor_summary:
-            read_sections.append("Refactor Summary")
+            read_sections.append("refactor-summary")
         return [{
             "action": "spawn_agent",
             "message": (
@@ -1302,10 +1294,8 @@ class FixPrStep(Step):
             return []
         if ctx.review_fix_iteration >= MAX_REVIEW_FIX_ITERATIONS:
             return []
-        write_section = f"Fix {completed}"
-        read_sections = ["Researcher Brief", "Review Notes", "Implementation Summary"]
-        for i in range(1, len(ctx.work_summaries)):
-            read_sections.append(f"Fix {i}")
+        write_section = "Developer__work"
+        read_sections = ["brief", "review-notes", "work"]
         # When a PR exists, include failing GitHub Actions check output
         if ctx.pr_url:
             pr_checks_output = _get_failing_pr_checks(ctx.pr_url)
