@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from context_chat import parse_entries, parse_worker
+from context_chat import latest_worker, parse_entries
 from pipeline_context import PipelineContext
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
@@ -327,25 +327,12 @@ def _worker_resume_cap(ctx: "PipelineContext") -> int:
     return cap if cap >= 0 else DEFAULT_WORKER_RESUME_CAP
 
 
-def _registered_worker(ctx: "PipelineContext", reuse_key: str) -> dict | None:
-    """The most recently registered worker with `reuse_key`, skipping malformed entries."""
-    found = None
-    for text in ctx.workers:
-        try:
-            worker = parse_worker(text)
-        except ValueError:
-            continue
-        if worker["reuse_key"] == reuse_key:
-            found = worker
-    return found
-
-
 def _worker(ctx: "PipelineContext", writer: str, reuse_key: str, step: str) -> dict:
     """The `worker` object for a spawn_agent/run_script descriptor: resume the registered worker
     for `reuse_key` (empty = never reused) while it is under the resume cap, else spawn a fresh
     one with a new writer identity. Only emits; the registry is changed by context_workers.py."""
     if reuse_key:
-        registered = _registered_worker(ctx, reuse_key)
+        registered = latest_worker(ctx.workers, reuse_key)
         if registered is not None and registered["resumes"] < _worker_resume_cap(ctx):
             return {"mode": "resume", "identity": registered["identity"],
                     "agent_id": registered["agent_id"], "reuse_key": reuse_key, "step": step}

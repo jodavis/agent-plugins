@@ -303,6 +303,19 @@ def parse_worker(text: str) -> dict:
             "step": step, "resumes": count}
 
 
+def latest_worker(workers: list[str], reuse_key: str) -> dict | None:
+    """The most recently registered worker with `reuse_key`, skipping malformed entries."""
+    found = None
+    for text in workers:
+        try:
+            parsed = parse_worker(text)
+        except ValueError:
+            continue
+        if parsed["reuse_key"] == reuse_key:
+            found = parsed
+    return found
+
+
 def _frontmatter_end(lines: list[str]) -> int | None:
     if not lines or lines[0] != "---":
         return None

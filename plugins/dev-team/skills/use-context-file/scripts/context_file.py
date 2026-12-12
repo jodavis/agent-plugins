@@ -16,7 +16,7 @@ if str(CHAT_SCRIPTS_DIR) not in sys.path:
 from context_chat import (  # noqa: E402
     Entry, MEMBERS, TAGS, atomic_write, check_identity, file_lock, format_entry_obj, new_id,
     now_timestamp, open_question, parse_entries, render_file, split_head, writer_member,
-    format_worker, parse_worker, read_workers, write_workers,
+    format_worker, latest_worker, parse_worker, read_workers, write_workers,
 )
 
 QUESTION_PREFIX = "Question for the user:"
@@ -107,12 +107,7 @@ def register_worker(path, identity: str, agent_id: str, reuse_key: str, step: st
 def lookup_worker(path, reuse_key: str) -> dict | None:
     """The most recently registered worker for `reuse_key`, or None."""
     head, _ = _load(path)
-    found = None
-    for w in read_workers(head):
-        parsed = _worker_error(parse_worker, w)
-        if parsed["reuse_key"] == reuse_key:
-            found = parsed
-    return found
+    return latest_worker(read_workers(head), reuse_key)
 
 
 def remove_worker(path, identity: str) -> bool:
