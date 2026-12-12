@@ -7,7 +7,7 @@ description: Only use when instructed.
 ## Arguments
 
 - `--context-file` — absolute path to the workflow context file (e.g. `~/.dev-team/org/repo/PROJ-123.md`)
-- `--write-section` — name of the section to write the log file path to (e.g. `Build Result`)
+- `--write-section` — the team member (plus step marker) to report as, e.g. `Script_Runner__validate-result`. The script's result and log path are reported as that member's chat entry, as the script runner reporting what its script did
 - `--command` — the shell command to run (e.g. `python3 -u /path/to/validate.py PROJ-123`)
 - `--log-file` — a full path to a location where the script's output should be logged
 

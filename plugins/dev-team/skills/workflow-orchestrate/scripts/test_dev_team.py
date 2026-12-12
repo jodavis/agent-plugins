@@ -133,46 +133,6 @@ class TestComputeContextPath:
 
 
 # ---------------------------------------------------------------------------
-# _replace_or_append_section — deterministic sentinel-replace-or-append
-# ---------------------------------------------------------------------------
-
-class TestReplaceOrAppendSection:
-    def test_sentinel_absent_appends_after_last_line(self):
-        from dev_team import _replace_or_append_section
-        context_text = "---\nstate: researching\n---\n\nSome preamble.\n"
-        result = _replace_or_append_section(context_text, "Researcher Brief", "The brief text.")
-        assert result == (
-            "---\nstate: researching\n---\n\nSome preamble.\n\n"
-            "<!-- section:Researcher Brief -->\n\nThe brief text.\n\n"
-        )
-
-    def test_sentinel_present_replaces_content_up_to_next_sentinel(self):
-        from dev_team import _replace_or_append_section
-        context_text = (
-            "---\nstate: reviewing\n---\n\n"
-            "<!-- section:Researcher Brief -->\n\nOld brief.\n\n"
-            "<!-- section:Review Notes -->\n\nOld notes.\n"
-        )
-        result = _replace_or_append_section(context_text, "Researcher Brief", "New brief.")
-        assert result == (
-            "---\nstate: reviewing\n---\n\n"
-            "<!-- section:Researcher Brief -->\n\nNew brief.\n\n"
-            "<!-- section:Review Notes -->\n\nOld notes.\n"
-        )
-
-    def test_sentinel_present_as_last_section_replaces_to_end_of_file(self):
-        from dev_team import _replace_or_append_section
-        context_text = "---\nstate: reviewing\n---\n\n<!-- section:Review Notes -->\n\nOld notes.\n"
-        result = _replace_or_append_section(context_text, "Review Notes", "New notes.")
-        assert result == "---\nstate: reviewing\n---\n\n<!-- section:Review Notes -->\n\nNew notes.\n\n"
-
-    def test_content_is_stripped_of_surrounding_whitespace(self):
-        from dev_team import _replace_or_append_section
-        result = _replace_or_append_section("", "Fix 1", "\n\n  Fixed the bug.  \n\n")
-        assert result == "<!-- section:Fix 1 -->\n\nFixed the bug.\n\n"
-
-
-# ---------------------------------------------------------------------------
 # merge_pending_deliverables — scratch-file merge preprocessing step (issue #191)
 # ---------------------------------------------------------------------------
 
@@ -227,8 +187,9 @@ class TestMergePendingDeliverables:
 
         merge_pending_deliverables(context_path, "ADR-999")
 
-        assert "<!-- section:Researcher Brief -->" in context_path.read_text()
-        assert "The researched brief." in context_path.read_text()
+        text = context_path.read_text()
+        assert "## Planner (" in text
+        assert "> The researched brief." in text
         assert not scratch_path.exists()
 
     def test_section_name_underscore_to_space_reconstruction(self, tmp_path):
@@ -241,7 +202,7 @@ class TestMergePendingDeliverables:
 
         merge_pending_deliverables(context_path, "ADR-999")
 
-        assert "<!-- section:Post-Handoff Fix 3 -->" in context_path.read_text()
+        assert "## Post-Handoff Fix 3 (" in context_path.read_text()
 
     def test_multiple_matching_scratch_files_are_all_merged_and_deleted(self, tmp_path):
         from dev_team import merge_pending_deliverables
@@ -257,8 +218,8 @@ class TestMergePendingDeliverables:
         merge_pending_deliverables(context_path, "ADR-999")
 
         final_text = context_path.read_text()
-        assert "<!-- section:Researcher Brief -->" in final_text
-        assert "<!-- section:Review Notes -->" in final_text
+        assert "## Planner (" in final_text
+        assert "## Reviewer (" in final_text
         assert not brief_path.exists()
         assert not notes_path.exists()
 
@@ -272,7 +233,47 @@ class TestMergePendingDeliverables:
         merge_pending_deliverables(context_path, "ADR-999")
 
         assert context_path.exists()
-        assert "<!-- section:Researcher Brief -->" in context_path.read_text()
+        assert "> The brief." in context_path.read_text()
+
+    def test_entries_are_appended_never_overwritten_for_same_member(self, tmp_path):
+        from context_chat import parse_entries
+        from dev_team import merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        context_path.write_text("---\nstate: researching\n---\n")
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / "ADR-999__Researcher__spec-research.md").write_text("first")
+        merge_pending_deliverables(context_path, "ADR-999")
+        (pending_dir / "ADR-999__Researcher__spec-research.md").write_text("second\n\n```\n## x\n```")
+        merge_pending_deliverables(context_path, "ADR-999")
+
+        entries = parse_entries(context_path.read_text())
+        assert [e.text for e in entries] == ["first", "second\n\n```\n## x\n```"]
+        assert all(e.name == "Researcher" and e.tag == "spec-research" for e in entries)
+        assert entries[0].id != entries[1].id
+        assert "+" in entries[0].timestamp or "-" in entries[0].timestamp[10:]
+
+    def test_tagged_scratch_file_with_spaced_member_name(self, tmp_path):
+        from context_chat import parse_entries
+        from dev_team import merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        context_path.write_text("---\nstate: x\n---\n")
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / "ADR-999__Script_Runner__validate-result.md").write_text('{"status": "success"}')
+        merge_pending_deliverables(context_path, "ADR-999")
+        entry = parse_entries(context_path.read_text())[0]
+        assert (entry.name, entry.tag) == ("Script Runner", "validate-result")
+
+    def test_legacy_scratch_name_maps_to_member_and_tag(self, tmp_path):
+        from dev_team import PipelineContext, merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        PipelineContext(work_item_id="ADR-999").save(context_path)
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / "ADR-999__Fix_2.md").write_text("fixed")
+        merge_pending_deliverables(context_path, "ADR-999")
+        assert PipelineContext.load(context_path).work_summaries == ["fixed"]
 
 
 # ---------------------------------------------------------------------------
@@ -539,9 +540,7 @@ class TestProjectConfiguration:
         path = tmp_path / "ctx.md"
         ctx.save(path)
         text = path.read_text(encoding="utf-8")
-        assert text.index("<!-- section:Project Configuration -->") < text.index(
-            "<!-- section:Workspace Setup -->"
-        )
+        assert text.index("<!-- section:Project Configuration -->") < text.index("## Planner (")
 
     def test_omitted_from_file_when_empty(self, tmp_path):
         from dev_team import PipelineContext
@@ -1576,7 +1575,7 @@ class TestCreatePrStep:
         step = CreatePrStep(ctx, context_path)
         actions = step.get_actions()
         assert actions[0]["action"] == "spawn_agent"
-        assert actions[0]["write_section"] == "PR URL"
+        assert actions[0]["write_section"] == "Hacker__pr-url"
         assert "context_file" in actions[0]
 
 
@@ -1603,7 +1602,7 @@ class TestRefactorStep:
         assert actions[0]["action"] == "spawn_agent"
         assert actions[0]["agent"] == "dev-team:developer"
         assert actions[0]["skill"] == "refactor-task"
-        assert actions[0]["write_section"] == "Refactor Summary"
+        assert actions[0]["write_section"] == "Developer__refactor-summary"
         assert actions[0]["read_sections"] == ["Researcher Brief", "Implementation Summary"]
 
     def test_get_actions_includes_fix_sections_in_read_sections(self, tmp_path):
@@ -1705,7 +1704,7 @@ class TestPlanStep:
         assert len(actions) == 1
         assert actions[0]["agent"] == "dev-team:planner"
         assert actions[0]["skill"] == "plan-task"
-        assert actions[0]["write_section"] == "Researcher Brief"
+        assert actions[0]["write_section"] == "Planner__brief"
 
     def test_get_actions_returns_empty_when_brief_already_set(self, tmp_path):
         from dev_team import PlanStep
@@ -1758,7 +1757,7 @@ class TestResearchStep:
         assert actions[0]["agent"] == "dev-team:researcher"
         assert actions[0]["skill"] == "research-spec"
         assert actions[0]["args"] == "ADR-TEST"
-        assert actions[0]["write_section"] == "Spec Research"
+        assert actions[0]["write_section"] == "Researcher__spec-research"
 
     @pytest.mark.parametrize("status,spec_source", [
         ("located", "repo"), ("located", "confluence"), ("located", "google-docs"),
@@ -1976,7 +1975,7 @@ class TestPrepareWorkspaceStep:
         assert len(actions) == 1
         assert actions[0]["agent"] == "dev-team:planner"
         assert actions[0]["skill"] == "prepare-workspace"
-        assert actions[0]["write_section"] == "Workspace Setup"
+        assert actions[0]["write_section"] == "Planner__workspace-setup"
 
     def test_prepare_workspace_step_ready_returns_workspace_ready(self, tmp_path):
         sut, ctx = self.make_sut(tmp_path, workspace_setup="Branch ready.", consecutive_failures=1)

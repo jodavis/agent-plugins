@@ -178,3 +178,16 @@ class TestErrorPath:
         assert result.returncode != 0
         assert "Error:" in result.stderr
         assert not context_file.exists()
+
+    def test_invocation_is_user_entry_after_project_configuration(self, tmp_path):
+        root = _repo_root(tmp_path)
+        home = _isolated_home(tmp_path)
+        context_file = tmp_path / "ADR-5.md"
+
+        result = _run("ADR-5", context_file, root, home, "--invocation-prompt", "/implement ADR-5\nmore")
+
+        assert result.returncode == 0, result.stderr
+        text = context_file.read_text(encoding="utf-8")
+        assert text.index("<!-- section:Project Configuration -->") < text.index("## User (")
+        assert "> /implement ADR-5\n> more" in text
+        assert "<!-- section:Invocation -->" not in text
