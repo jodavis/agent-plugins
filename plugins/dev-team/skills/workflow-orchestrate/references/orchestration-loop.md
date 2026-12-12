@@ -215,21 +215,19 @@ make an identity up: it is how the context file tells two Developer instances ap
   If `SendMessage` is not loaded yet, load it first with `ToolSearch` (query `select:SendMessage`).
   A successful call only queues the message ("queued for delivery"). The worker's reply arrives
   later as its hand-back, the same way a background spawn's report does, so wait for it as you
-  would for a spawned worker; do not resend.
-  When it returns a result, count the resume (this is what the resume cap counts):
-  ```bash
-  python3 <skill-dir>/../use-context-file/scripts/context_workers.py --context-file <context_file> \
-    bump --identity <item.worker.identity>
-  ```
+  would for a spawned worker; do not resend. The step machine counts the resume itself; you do
+  not record it.
   **If the resume fails** (the `SendMessage` call errors, there is no such tool, the agent ID is
   unknown or expired, or the agent no longer responds), do not call the troubleshooter. Spawn a
-  fresh worker for the same item instead: make a new identity `<item.writer>-<6 random hex
-  digits>`, dispatch it exactly as in `mode == "spawn"` with that identity, then replace the
-  registry entry, and log `[<work-item-id>] resume of <old identity> failed: <error>; spawned
-  <new identity>`:
+  fresh worker for the same item instead, with the identity the step machine gave for this case,
+  `item.worker.fallback_identity` (never make one up). Dispatch it exactly as in
+  `mode == "spawn"` with that identity, then replace the registry entry, and log
+  `[<work-item-id>] resume of <item.worker.identity> failed: <error>; spawned
+  <item.worker.fallback_identity>`:
   ```bash
   python3 <skill-dir>/../use-context-file/scripts/context_workers.py --context-file <context_file> \
-    replace --old-identity <item.worker.identity> --identity <new identity> --agent-id <new agent id> \
+    replace --old-identity <item.worker.identity> --identity <item.worker.fallback_identity> \
+    --agent-id <new agent id> \
     --reuse-key <item.worker.reuse_key> --step <item.worker.step>
   ```
   Only a failed *spawn* (the fallback one included) goes to the troubleshooter below.
@@ -336,8 +334,9 @@ Reuse rules (reuse key = the role that is reused):
 | Hacker, Planner, Script Runner, readiness-check members, hook-runner, troubleshooter | all | Always spawn fresh (independent starts, parallel items, or one-off work) |
 
 A worker is resumed at most `pipeline.worker-resume-cap` times (default 5, `0` = never), then the
-step machine spawns a new one and you register it, replacing the old entry (`register` of a new
-identity adds it; the step machine always uses the latest entry per reuse key). The step machine
+step machine spawns a new one and you register it. `register` keeps one entry per reuse key: it
+drops any earlier entry with the same reuse key (or the same identity). The step machine counts
+each resume it emits; you never record resumes. The step machine
 clears the registry when the pipeline ends. A resume that fails falls back to a fresh spawn plus
 `replace`, as in step 1a.
 

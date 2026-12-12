@@ -330,14 +330,24 @@ def _worker_resume_cap(ctx: "PipelineContext") -> int:
 def _worker(ctx: "PipelineContext", writer: str, reuse_key: str, step: str) -> dict:
     """The `worker` object for a spawn_agent/run_script descriptor: resume the registered worker
     for `reuse_key` (empty = never reused) while it is under the resume cap, else spawn a fresh
-    one with a new writer identity. Only emits; the registry is changed by context_workers.py."""
+    one with a new writer identity. The orchestrator registers agent IDs with context_workers.py;
+    the step machine only counts resumes (see PipelineContext.note_resume)."""
     if reuse_key:
         registered = latest_worker(ctx.workers, reuse_key)
         if registered is not None and registered["resumes"] < _worker_resume_cap(ctx):
+            # The step machine counts the resume itself (applied in save()), so the cap does not
+            # depend on the orchestrator reporting it. fallback_identity is the identity to use
+            # if the resume fails and the orchestrator spawns a fresh worker instead.
+            ctx.note_resume(registered["identity"])
             return {"mode": "resume", "identity": registered["identity"],
-                    "agent_id": registered["agent_id"], "reuse_key": reuse_key, "step": step}
-    return {"mode": "spawn", "identity": f"{writer}-{uuid.uuid4().hex[:6]}",
+                    "agent_id": registered["agent_id"], "reuse_key": reuse_key, "step": step,
+                    "fallback_identity": _new_identity(writer)}
+    return {"mode": "spawn", "identity": _new_identity(writer),
             "reuse_key": reuse_key, "step": step}
+
+
+def _new_identity(writer: str) -> str:
+    return f"{writer}-{uuid.uuid4().hex[:6]}"
 
 
 def _resolve_validation_script(config: dict, repo_root: Path) -> str | None:
@@ -1411,8 +1421,13 @@ class DevTeamPipeline:
             # "is my data here yet" signal (e.g. ctx.validate_result) — calling get_actions()
             # again during an after-hook resumption would misread that consumed signal as
             # "no result yet" and re-dispatch the main action a second time.
+            reemit = bool(self.ctx.pending_agent) and self.ctx.pending_agent == _step_pending_key(step)
             actions = step.get_actions()
             if actions:
+                if reemit:
+                    # The same step's work is re-emitted while still pending (its result has not
+                    # arrived yet): it is not a new resume, so do not count it again.
+                    self.ctx.discard_resume_counts()
                 self.ctx.pending_agent = _step_pending_key(step)
                 self.ctx.save(self.context_path)
                 exit_with_actions(actions)

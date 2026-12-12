@@ -220,13 +220,13 @@ python3 "<skill-dir>/scripts/context_workers.py" --context-file <context-file> <
 
 | Command | Arguments | Effect |
 |---|---|---|
-| `register` | `--identity --agent-id --reuse-key --step` | Add a worker (resume count 0); the same identity replaces its entry |
+| `register` | `--identity --agent-id --reuse-key --step` | Add a worker (resume count 0), dropping any earlier entry with the same reuse key or identity: one live worker per reuse key |
 | `lookup` | `--reuse-key` | Print the latest entry for that key as JSON; exit 1 if none |
-| `replace` | `--old-identity --identity --agent-id --reuse-key --step` | Drop the old entry and register the new worker |
+| `replace` | `--old-identity --identity --agent-id --reuse-key --step` | Drop the old entry (and any other entry with the same reuse key) and register the new worker |
 | `remove` | `--identity` | Delete the entry; exit 1 if it was not registered |
-| `bump` | `--identity` | Count one successful resume; prints the new count |
+| `bump` | `--identity` | Count one resume by hand; prints the new count. The step machine counts pipeline resumes itself, so the pipeline never calls this |
 
-Exit 2 means bad arguments (message on stderr). You, as a worker, never call this script.
+Every update drops malformed registry lines, which reads already skip. Exit 2 means bad arguments (message on stderr). You, as a worker, never call this script.
 
 ## Updating frontmatter fields
 

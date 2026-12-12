@@ -2493,8 +2493,11 @@ class TestWorkerReuse:
 
         [action] = self.fix_actions(ctx, path)
 
+        fallback = action["worker"].pop("fallback_identity")
         assert action["worker"] == {"mode": "resume", "identity": "Developer-3f9a1c",
                                     "agent_id": "agent-dev", "reuse_key": "developer", "step": "fixing"}
+        import re
+        assert re.fullmatch(r"Developer-[0-9a-f]{6}", fallback) and fallback != "Developer-3f9a1c"
         assert action["writer"] == "Developer"
 
     def test_fix_step_spawns_with_fresh_identity_when_no_developer_registered(self, tmp_path):
@@ -2523,6 +2526,52 @@ class TestWorkerReuse:
 
         assert ctx.workers == [DEV_WORKER]
 
+    def test_spawn_item_has_no_fallback_identity(self, tmp_path):
+        ctx, path = self.make_ctx(tmp_path)
+
+        [action] = self.fix_actions(ctx, path)
+
+        assert "fallback_identity" not in action["worker"]
+
+    def test_resume_is_counted_by_the_step_machine_on_save(self, tmp_path):
+        from pipeline_context import PipelineContext
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+
+        self.fix_actions(ctx, path)
+        ctx.save(path)
+
+        assert PipelineContext.load(path).workers == [
+            "Developer-3f9a1c|agent-dev|developer|refactoring|1"]
+
+    def test_resume_count_applies_to_registry_written_by_a_script_since_load(self, tmp_path):
+        from context_chat import read_workers, split_head, write_workers
+        from pipeline_context import PipelineContext
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+        loaded = PipelineContext.load(path)
+        head, body = split_head(path.read_text(encoding="utf-8"))
+        extra = "Reviewer-bbbbbb|agent-rev|reviewer|reviewing|0"
+        path.write_text(write_workers(head, read_workers(head) + [extra]) + "\n" + body,
+                        encoding="utf-8")
+
+        self.fix_actions(loaded, path)
+        loaded.save(path)
+
+        assert PipelineContext.load(path).workers == [
+            "Developer-3f9a1c|agent-dev|developer|refactoring|1", extra]
+
+    def test_reemitting_a_pending_resume_does_not_count_it_twice(self, tmp_path):
+        from dev_team import FixStep, _step_pending_key
+        from pipeline_context import PipelineContext
+        ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
+        step = FixStep(ctx, path)
+        ctx.pending_agent = _step_pending_key(step)
+
+        step.get_actions()
+        ctx.discard_resume_counts()
+        ctx.save(path)
+
+        assert PipelineContext.load(path).workers == [DEV_WORKER]
+
     def test_fix_pr_step_resumes_registered_developer(self, tmp_path):
         from dev_team import FixPrStep
         ctx, path = self.make_ctx(tmp_path, [DEV_WORKER])
@@ -2539,6 +2588,7 @@ class TestWorkerReuse:
 
         [action] = ResearchStep(ctx, path).get_actions()
 
+        assert action["worker"].pop("fallback_identity").startswith("Researcher-")
         assert action["worker"] == {"mode": "resume", "identity": "Researcher-aaaaaa",
                                     "agent_id": "agent-res", "reuse_key": "researcher", "step": "researching"}
 

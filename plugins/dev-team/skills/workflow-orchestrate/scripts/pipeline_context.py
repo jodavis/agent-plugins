@@ -8,8 +8,9 @@ import dataclasses
 from dataclasses import dataclass, field
 
 from context_chat import (
-    Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, file_lock, format_entry_obj,
-    legacy_tag, new_id, now_timestamp, open_question, parse_entries, read_workers, split_head,
+    Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, bump_resume, file_lock,
+    format_entry_obj, legacy_tag, new_id, now_timestamp, open_question, parse_entries,
+    read_workers, split_head,
 )
 
 # per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
@@ -92,6 +93,7 @@ class PipelineContext:
     entries: list = field(default_factory=list, repr=False)
     _snapshot: dict = field(default_factory=dict, repr=False)
     _workers_loaded: list = field(default_factory=list, repr=False)
+    _resume_counts: list = field(default_factory=list, repr=False)
 
     def _derive(self):
         """Populate the per-step fields (a view over the chat entries) from self.entries."""
@@ -188,15 +190,25 @@ class PipelineContext:
         # per-step fields match what is now on disk.
         self._derive()
 
+    def note_resume(self, identity):
+        """Count one resume of `identity`; applied to the registry on the next save()."""
+        self._resume_counts.append(identity)
+
+    def discard_resume_counts(self):
+        self._resume_counts = []
+
     def _merge_disk_workers(self, path):
         """The registry is maintained by scripts (context_workers.py) between load() and save(),
-        so the disk list wins unless this run changed it."""
-        if self.workers != self._workers_loaded:
-            return
-        try:
-            self.workers = read_workers(split_head(path.read_text(encoding="utf-8"))[0])
-        except FileNotFoundError:
-            pass
+        so the disk list wins unless this run changed it. Resumes counted with note_resume() are
+        then applied to the disk list."""
+        if self.workers == self._workers_loaded:
+            try:
+                self.workers = read_workers(split_head(path.read_text(encoding="utf-8"))[0])
+            except FileNotFoundError:
+                pass
+        for identity in self._resume_counts:
+            self.workers = bump_resume(self.workers, identity)
+        self._resume_counts = []
 
     def _frontmatter_and_head_lines(self):
         lines = [

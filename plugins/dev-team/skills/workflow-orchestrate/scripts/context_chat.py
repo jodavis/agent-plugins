@@ -303,6 +303,26 @@ def parse_worker(text: str) -> dict:
             "step": step, "resumes": count}
 
 
+def try_parse_worker(text: str) -> dict | None:
+    """parse_worker, or None for a malformed entry."""
+    try:
+        return parse_worker(text)
+    except ValueError:
+        return None
+
+
+def bump_resume(workers: list[str], identity: str) -> list[str]:
+    """`workers` with `identity`'s resume count raised by one (unchanged if it is not there)."""
+    out = []
+    for text in workers:
+        p = try_parse_worker(text)
+        if p is not None and p["identity"] == identity:
+            p["resumes"] += 1
+            text = format_worker(**p)
+        out.append(text)
+    return out
+
+
 def latest_worker(workers: list[str], reuse_key: str) -> dict | None:
     """The most recently registered worker with `reuse_key`, skipping malformed entries."""
     found = None

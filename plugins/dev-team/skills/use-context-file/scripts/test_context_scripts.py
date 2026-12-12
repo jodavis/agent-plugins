@@ -521,7 +521,7 @@ def test_context_workers_concurrent_registrations_lose_nothing(ctx):
     ids = [f"Developer-{i:06x}" for i in range(8)]
 
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda i: register_worker(ctx, i, "a" + i[-3:], "developer", "fixing"), ids))
+        list(pool.map(lambda i: register_worker(ctx, i, "a" + i[-3:], "key" + i[-1], "fixing"), ids))
 
     assert len(workers(ctx)) == 8
 
@@ -549,3 +549,23 @@ def test_context_workers_cli_invalid_identity_exits_2(ctx):
             "--agent-id", "a", "--reuse-key", "developer", "--step", "fixing")
     assert r.returncode == 2
     assert "error:" in r.stderr
+
+
+def test_context_workers_register_replaces_earlier_entry_with_same_reuse_key(ctx):
+    register_worker(ctx, "Developer-aaaaaa", "a1", "developer", "refactoring")
+    register_worker(ctx, "Reviewer-bbbbbb", "a2", "reviewer", "reviewing")
+
+    register_worker(ctx, "Developer-cccccc", "a3", "developer", "fixing")
+
+    assert workers(ctx) == ["Reviewer-bbbbbb|a2|reviewer|reviewing|0",
+                            "Developer-cccccc|a3|developer|fixing|0"]
+
+
+def test_context_workers_mutations_drop_malformed_entries_instead_of_failing(ctx):
+    from context_chat import read_workers, write_workers
+    head, body = split_head(ctx.read_text(encoding="utf-8"))
+    ctx.write_text(write_workers(head, ["garbage", "Developer-aaaaaa|a1|developer|fixing|0"])
+                   + "\n" + body, encoding="utf-8")
+
+    assert remove_worker(ctx, "Developer-aaaaaa") is True
+    assert workers(ctx) == []
