@@ -1,13 +1,13 @@
 """Tests for pipeline_context.py — the PipelineContext dataclass and its
-save()/load() persistence to/from a markdown file with YAML-ish frontmatter
-plus named '<!-- section:Name -->' body sections.
+save()/load() persistence to/from a markdown file with YAML-ish frontmatter, a
+'<!-- section:Project Configuration -->' block, and chat-style discussion entries.
 
 Covers:
 - Known frontmatter field defaults and save/load round-trips
 - extra_frontmatter preservation for unrecognized frontmatter keys
-- Known body sections, written only when non-empty and read back by load()
-- The new 'Project Configuration' section (first section, before Workspace Setup)
-- Logs section write-only behavior
+- Per-step fields saved as chat entries and read back by load()
+- The Project Configuration block (right after the frontmatter, before the discussion)
+- Log paths reported as Script Runner entries
 - started/last_updated parse-failure fallback
 - _parse_frontmatter / _parse_sections standalone helper behaviors
 """
@@ -536,58 +536,6 @@ class TestPipelineContextChatEntries:
         loaded.save(path)
         assert PipelineContext.load(path).spec_feedback == "round 1\n\nround 2"
         assert path.read_text(encoding="utf-8").count("## User (") == 2
-
-
-class TestPipelineContextLegacyConversion:
-    LEGACY = (
-        "---\nwork_item_id: ADR-TEST\nstate: building\n---\n\n# t\n\n"
-        "<!-- section:Invocation -->\n\nrun it\n\n"
-        "<!-- section:Project Configuration -->\n\n{\"a\": 1}\n\n"
-        "<!-- section:Researcher Brief -->\n\nthe brief\n\n"
-        "<!-- section:Implementation Summary -->\n\nbuilt\n\n"
-        "<!-- section:Fix 1 -->\n\nfixed\n\n"
-        "<!-- section:Review Notes -->\n\nnotes\n"
-    )
-
-    def test_load_legacy_sentinel_sections_populates_fields(self, tmp_path):
-        from pipeline_context import PipelineContext
-        path = tmp_path / "ctx.md"
-        path.write_text(self.LEGACY, encoding="utf-8")
-        ctx = PipelineContext.load(path)
-        assert ctx.invocation_prompt == "run it"
-        assert ctx.project_configuration == '{"a": 1}'
-        assert ctx.brief == "the brief"
-        assert ctx.work_summaries == ["built", "fixed"]
-        assert ctx.review_notes == "notes"
-
-    def test_save_after_loading_legacy_file_rewrites_it_as_chat_entries(self, tmp_path):
-        from context_chat import parse_entries
-        from pipeline_context import PipelineContext
-        path = tmp_path / "ctx.md"
-        path.write_text(self.LEGACY, encoding="utf-8")
-        PipelineContext.load(path).save(path)
-        text = path.read_text(encoding="utf-8")
-        assert "<!-- section:Researcher Brief -->" not in text
-        assert "<!-- section:Project Configuration -->" in text
-        entries = parse_entries(text)
-        assert [(e.name, e.tag) for e in entries] == [
-            ("User", "invocation"), ("Planner", "brief"), ("Hacker", "work"),
-            ("Developer", "work"), ("Reviewer", "review-notes"),
-        ]
-        reloaded = PipelineContext.load(path)
-        assert reloaded.work_summaries == ["built", "fixed"]
-        assert reloaded.invocation_prompt == "run it"
-
-    def test_resave_of_converted_legacy_file_does_not_duplicate_entries(self, tmp_path):
-        from context_chat import parse_entries
-        from pipeline_context import PipelineContext
-        path = tmp_path / "ctx.md"
-        path.write_text(self.LEGACY, encoding="utf-8")
-        PipelineContext.load(path).save(path)
-        first = [(e.name, e.id) for e in parse_entries(path.read_text(encoding="utf-8"))]
-        PipelineContext.load(path).save(path)
-        second = [(e.name, e.id) for e in parse_entries(path.read_text(encoding="utf-8"))]
-        assert second == first
 
 
 def test_pipeline_context_save_trailing_newline_on_unchanged_field_does_not_duplicate_entry(tmp_path):

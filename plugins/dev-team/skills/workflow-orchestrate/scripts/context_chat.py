@@ -11,8 +11,7 @@ one entry:
 Every line of the response is block-quoted (blank lines become a bare `>`). An entry begins at
 a header line and ends at the first line that is not block-quoted. A line
 `<!-- read: <reader>, <reader> -->` directly after the quote lists the readers that have read the
-entry (the step machine is the reader `step-machine`). The legacy `<!-- consumed -->` line loads
-as "read by step-machine". The header may end with ` [<writer identity>]`, the unique identity
+entry (the step machine is the reader `step-machine`). The header may end with ` [<writer identity>]`, the unique identity
 (`Developer-3f9a1c`) of the agent that wrote it. Anything else between entries is ignored.
 
 Step marker: one member can write several kinds of output (the Researcher writes spec research
@@ -33,43 +32,32 @@ import uuid
 HEADER_RE = re.compile(
     r"^## (?P<name>[^()]+?) \((?P<ts>[^)]+)\) - (?P<id>\S+)(?: \[(?P<writer>[^\]]+)\])?$"
 )
-CONSUMED_MARKER = "<!-- consumed -->"
 READ_MARKER_RE = re.compile(r"^<!-- read: (?P<readers>.*) -->$")
 STEP_MACHINE = "step-machine"
 LOCK_TIMEOUT_SECONDS = 30.0
 
-# The one tag registry: tag -> (member that normally writes it, legacy `<!-- section:X -->`
-# name it replaced). "Fix N" legacy sections are handled in legacy_tag.
+# The one tag registry: tag -> member that normally writes it.
 TAGS = {
-    "invocation": ("User", "Invocation"),
-    "spec-feedback": ("User", "Spec Feedback"),
-    "user-input": ("User", "User Input"),
-    "spec-research": ("Researcher", "Spec Research"),
-    "readiness-research": ("Researcher", "Readiness Check Research"),
-    "workspace-setup": ("Planner", "Workspace Setup"),
-    "brief": ("Planner", "Researcher Brief"),
-    "work": ("Hacker", "Implementation Summary"),
-    "refactor-summary": ("Developer", "Refactor Summary"),
-    "review-notes": ("Reviewer", "Review Notes"),
-    "readiness-review": ("Reviewer", "Readiness Check Review"),
-    "last-failure": ("Orchestrator", "Last Failure"),
-    "validate-result": ("Script Runner", "Validate Result"),
-    "readiness-build": ("Script Runner", "Readiness Check Build Result"),
-    "pr-url": ("Hacker", "PR URL"),
-    "logs": ("Script Runner", "Logs"),
-    "question": ("Orchestrator", "Question"),
+    "invocation": "User",
+    "spec-feedback": "User",
+    "user-input": "User",
+    "spec-research": "Researcher",
+    "readiness-research": "Researcher",
+    "workspace-setup": "Planner",
+    "brief": "Planner",
+    "work": "Hacker",
+    "refactor-summary": "Developer",
+    "review-notes": "Reviewer",
+    "readiness-review": "Reviewer",
+    "last-failure": "Orchestrator",
+    "validate-result": "Script Runner",
+    "readiness-build": "Script Runner",
+    "pr-url": "Hacker",
+    "logs": "Script Runner",
+    "question": "Orchestrator",
 }
-TAG_MEMBERS = {tag: member for tag, (member, _) in TAGS.items()}
+TAG_MEMBERS = dict(TAGS)
 MEMBERS = frozenset(TAG_MEMBERS.values())
-LEGACY_SECTION_TAGS = {legacy: tag for tag, (_, legacy) in TAGS.items()}
-
-
-def legacy_tag(section_name: str) -> str | None:
-    if section_name in LEGACY_SECTION_TAGS:
-        return LEGACY_SECTION_TAGS[section_name]
-    if re.fullmatch(r"Fix \d+", section_name):
-        return "work"
-    return None
 
 
 class Entry:
@@ -159,10 +147,7 @@ def parse_entries(body: str) -> list[Entry]:
         if i < len(lines):
             marker = lines[i].strip()
             rm = READ_MARKER_RE.match(marker)
-            if marker == CONSUMED_MARKER:
-                read_by = {STEP_MACHINE}
-                i += 1
-            elif rm:
+            if rm:
                 read_by = {r.strip() for r in rm["readers"].split(",") if r.strip()}
                 i += 1
         entries.append(Entry(m["name"], m["ts"], m["id"], "\n".join(text_lines),

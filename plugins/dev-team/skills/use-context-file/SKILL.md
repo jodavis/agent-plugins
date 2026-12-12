@@ -42,8 +42,8 @@ Developer, Reviewer, Script Runner). Read it as the project's chat history. Each
 
 The `[<writer identity>]` (e.g. `[Developer-3f9a1c]`) is the unique identity of the agent that
 wrote the entry; two Developer instances have different identities. The optional `<!-- read: ... -->`
-line lists the readers that have read the entry (the step machine is `step-machine`); a legacy
-`<!-- consumed -->` line means "read by step-machine". It is bookkeeping, the entry is still history.
+line lists the readers that have read the entry (the step machine is `step-machine`). It is
+bookkeeping, the entry is still history.
 
 Writer and reader identities may contain only letters, digits, `_`, `-` and `.` (no spaces, commas
 or newlines), starting with a letter or digit; the scripts reject anything else with exit 2.
@@ -60,9 +60,6 @@ conflict** — e.g. an instruction there to skip work-item updates overrides a s
 step that would otherwise create or update one. Later `User` entries (feedback, answers) are the
 latest word and win over earlier agent entries. This applies to every skill and agent that reads
 this context file, not just this one.
-
-Context files from older runs may hold `<!-- section:Name -->` blocks instead; `dev_team.py`
-converts them to entries the next time it saves.
 
 ### The read script
 

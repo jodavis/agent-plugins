@@ -19,9 +19,9 @@ Summary: The dev-team context file is frontmatter, a Project Configuration secti
 - `<TeamMemberName>`: `User`, `Researcher`, `Planner`, `Hacker`, `Developer`, `Reviewer`, `Script Runner` (and `Orchestrator` for failure notes the step machine itself records).
 - `<DateTime>`: ISO 8601 with a timezone, set when the response was ingested.
 - `<id>`: generated at write time as `<tag>-<6 hex>`. Agents are never passed an ID.
-- `[<writer identity>]`: optional; the unique identity of the writer, `<AgentType>-<6 hex>` (e.g. `Developer-3f9a1c`). Two Developer instances have different identities. The identity is how the write script decides to append (below). Entries without it (legacy, step machine) have none.
+- `[<writer identity>]`: optional; the unique identity of the writer, `<AgentType>-<6 hex>` (e.g. `Developer-3f9a1c`). Two Developer instances have different identities. The identity is how the write script decides to append (below). Entries the step machine writes have none.
 - An entry starts at its header and ends at the first line that is not block-quoted. Text outside entries is ignored.
-- The optional `<!-- read: a, b -->` line directly after an entry lists the readers that have read it, one marker per reader identity. The step machine is the reader `step-machine`; its "latest unconsumed entry" lookups mean "latest entry `step-machine` has not read". A legacy `<!-- consumed -->` line loads as `read: step-machine`. Appending to an entry clears its markers.
+- The optional `<!-- read: a, b -->` line directly after an entry lists the readers that have read it, one marker per reader identity. The step machine is the reader `step-machine`; its "latest unconsumed entry" lookups mean "latest entry `step-machine` has not read". Appending to an entry clears its markers.
 - The `User` entries take priority over every other entry.
 
 ## Step marker tags
@@ -51,4 +51,3 @@ One member can write several kinds of output, so the ID prefix is a tag that say
 - Agent reuse: not restored. Git history shows no earlier worker-reuse mechanism; the orchestrator (no `SendMessage` tool, nowhere to keep agent IDs across turns) spawns every worker fresh. Workers therefore use the default full-history read; `--since-last-read` serves the persistent readers.
 - `PipelineContext` (`pipeline_context.py`) exposes the same per-step fields as before (`brief`, `review_notes`, ...) as a view over the entries. Setting a field adds an entry; clearing it marks the active entry consumed. The parser/formatter is `context_chat.py`.
 - A script's log paths (`build_log`, `test_log`) are also reported as a `Script Runner` entry when they change.
-- A context file with legacy `<!-- section:X -->` blocks still loads; the next `save()` rewrites it as entries.

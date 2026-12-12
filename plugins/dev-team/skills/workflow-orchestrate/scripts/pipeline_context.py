@@ -1,6 +1,6 @@
 """PipelineContext dataclass and its save()/load() persistence to/from a
 markdown file: YAML-ish frontmatter, the Project Configuration section, then a chat-style
-discussion of entries (see context_chat.py). Legacy '<!-- section:Name -->' files still load.
+discussion of entries (see context_chat.py).
 """
 
 import datetime
@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from context_chat import (
     Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, file_lock, format_entry_obj,
-    legacy_tag, new_id, now_timestamp, open_question, parse_entries, split_head,
+    new_id, now_timestamp, open_question, parse_entries, split_head,
 )
 
 # per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
@@ -317,13 +317,6 @@ class PipelineContext:
         body = "\n".join(lines[body_start:])
         ctx.project_configuration = sections.get("Project Configuration", "")
         ctx.entries = parse_entries(body)
-        # Legacy (pre-chat) files: convert each named section into an entry.
-        for name, content in sections.items():
-            tag = legacy_tag(name)
-            if tag is None or not content.strip():
-                continue
-            member = "Developer" if name.startswith("Fix ") else TAG_MEMBERS[tag]
-            ctx.entries.append(Entry(member, now_timestamp(), new_id(tag), content.strip()))
         ctx._derive()
 
         return ctx
@@ -338,7 +331,8 @@ KNOWN_FRONTMATTER_KEYS = {
 
 
 def _parse_sections(body: str) -> dict[str, str]:
-    """Split a markdown body into {heading: content} by '<!-- section:Name -->' sentinels."""
+    """Split a markdown body into {heading: content} by '<!-- section:Name -->' sentinels. Only
+    the Project Configuration block uses one; the discussion is chat entries."""
     sections: dict[str, str] = {}
     current_heading: str | None = None
     current_lines: list[str] = []

@@ -241,14 +241,6 @@ def test_context_file_read_unknown_tag_is_an_error(ctx):
         read_discussion(ctx, "r", tag="nope")
 
 
-def test_context_file_read_legacy_consumed_entry_is_read_by_step_machine(ctx):
-    ctx.write_text(HEAD + "\n## Hacker (2026-01-01T00:00:00+00:00) - work-abc123\n> old\n<!-- consumed -->\n")
-
-    assert entries(ctx)[0].read_by == {"step-machine"}
-    assert "plan" not in read_discussion(ctx, "step-machine", since_last_read=True)
-    assert "old" in read_discussion(ctx, "someone-else", since_last_read=True)
-
-
 def test_context_read_cli_prints_discussion(ctx):
     write_entry(ctx, "Planner-111111", "brief", "plan")
 

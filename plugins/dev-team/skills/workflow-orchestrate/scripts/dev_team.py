@@ -234,27 +234,6 @@ class StateMachine:
         return self.state
 
 
-def _parse_sections(body: str) -> dict[str, str]:
-    """Split a markdown body into {heading: content} by '<!-- section:Name -->' sentinels."""
-    sections: dict[str, str] = {}
-    current_heading: str | None = None
-    current_lines: list[str] = []
-
-    for line in body.split("\n"):
-        if line.startswith("<!-- section:") and line.endswith(" -->"):
-            if current_heading is not None:
-                sections[current_heading] = "\n".join(current_lines).strip()
-            current_heading = line[len("<!-- section:"):-len(" -->")].strip()
-            current_lines = []
-        elif current_heading is not None:
-            current_lines.append(line)
-
-    if current_heading is not None:
-        sections[current_heading] = "\n".join(current_lines).strip()
-
-    return sections
-
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -888,10 +867,7 @@ class CreatePrStep(Step):
             text = self._context_path.read_text(encoding="utf-8")
             _, body = _parse_frontmatter(text)
             entries = [e for e in parse_entries(body) if e.tag == "pr-url"]
-            if entries:
-                self._pr_url_section_cache = entries[-1].text.strip()
-            else:
-                self._pr_url_section_cache = _parse_sections(body).get("PR URL", "")
+            self._pr_url_section_cache = entries[-1].text.strip() if entries else ""
         return self._pr_url_section_cache
 
     def get_actions(self) -> list[dict]:

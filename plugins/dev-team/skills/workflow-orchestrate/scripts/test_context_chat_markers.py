@@ -16,7 +16,7 @@ def test_context_chat_roundtrip_writer_identity_in_header():
     assert (out[0].name, out[0].writer, out[0].id) == ("Developer", "Developer-3f9a1c", "work-abc123")
 
 
-def test_context_chat_legacy_header_without_writer_has_empty_writer():
+def test_context_chat_header_without_writer_has_empty_writer():
     out = parse_entries(f"## Hacker ({TS}) - work-abc123\n> hi\n")
 
     assert out[0].writer == ""
@@ -27,12 +27,6 @@ def test_context_chat_roundtrip_read_markers_are_per_reader():
 
     assert out[0].read_by == {"top-level", "step-machine"}
     assert out[0].consumed is True
-
-
-def test_context_chat_legacy_consumed_marker_loads_as_read_by_step_machine():
-    out = parse_entries(f"## User ({TS}) - a-1\n> hi\n<!-- consumed -->\n")
-
-    assert out[0].read_by == {"step-machine"}
 
 
 def test_context_chat_consumed_setter_toggles_only_step_machine():
