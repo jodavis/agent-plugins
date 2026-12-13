@@ -99,4 +99,3 @@ Use the `Skill` tool to invoke your task-specific workflows:
 
 - `implement-task` — implement a new feature or fix from a task brief
 - `create-pr` — create a draft GitHub PR for completed work
-- `create-pr-from-context` — create a PR for a work item using the team chat

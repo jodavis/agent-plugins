@@ -86,11 +86,11 @@ def test_context_file_write_same_writer_after_another_writer_starts_new_entry(ct
 def test_context_file_write_appending_clears_read_markers(ctx):
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
     read_new(ctx, "reader-a")
-    assert entries(ctx)[0].read_by == {"reader-a"}
+    assert entries(ctx)[0].read_by == {"Developer-3f9a1c", "reader-a"}
 
     write_entry(ctx, "Developer-3f9a1c", "work", "two")
 
-    assert entries(ctx)[0].read_by == set()
+    assert entries(ctx)[0].read_by == {"Developer-3f9a1c"}
 
 
 def test_context_file_write_user_identity_without_suffix(ctx):
@@ -130,10 +130,10 @@ def test_context_file_write_preserves_existing_entries_with_other_readers_marker
 
     write_entry(ctx, "Developer-3f9a1c", "work", "one")
 
-    assert entries(ctx)[0].read_by == {"top-level"}
+    assert entries(ctx)[0].read_by == {"Planner-111111", "top-level"}
 
 
-def test_context_write_cli_reads_message_from_stdin_prints_id_and_fails_with_exit_2(ctx):
+def test_chat_write_cli_reads_message_from_stdin_prints_id_and_fails_with_exit_2(ctx):
     ok = run("chat_write.py", "--context-file", str(ctx), "--identity", "Developer-3f9a1c",
              "--topic", "work", stdin="from stdin\n")
     bad = run("chat_write.py", "--context-file", str(ctx), "--identity", "Bogus-1", "--topic", "work", stdin="x")
@@ -241,7 +241,7 @@ def test_chat_read_cli_prints_new_messages_and_all_with_flag(ctx):
     assert "plan" in everything.stdout and "work_item_id" in everything.stdout
 
 
-def test_context_read_cli_missing_file_exits_2(tmp_path):
+def test_chat_read_cli_missing_file_exits_2(tmp_path):
     r = run("chat_read.py", "--context-file", str(tmp_path / "x.md"), "--identity", "r")
 
     assert r.returncode == 2
@@ -323,6 +323,236 @@ def test_context_cli_write_rejects_invalid_writer_with_exit_2(ctx):
     r = run("chat_write.py", "--context-file", str(ctx), "--identity", "Dev eloper",
             "--topic", "work", stdin="hi")
     assert r.returncode == 2
+
+
+# --- writer's own read marker follows its write only when it had read everything -------
+
+def test_context_file_write_marks_entry_read_by_writer_when_discussion_was_empty(ctx):
+    write_entry(ctx, "Developer-3f9a1c", "work", "one")
+
+    assert entries(ctx)[0].read_by == {"Developer-3f9a1c"}
+
+
+def test_context_file_write_marks_entry_read_by_writer_when_writer_had_read_everything(ctx):
+    write_entry(ctx, "Reviewer-bbbbbb", "review-notes", "r")
+    read_new(ctx, "Developer-3f9a1c")
+
+    write_entry(ctx, "Developer-3f9a1c", "work", "one")
+
+    assert entries(ctx)[1].read_by == {"Developer-3f9a1c"}
+
+
+def test_context_file_write_does_not_mark_entry_when_writer_has_unread_entries(ctx):
+    write_entry(ctx, "Reviewer-bbbbbb", "review-notes", "r")
+
+    write_entry(ctx, "Developer-3f9a1c", "work", "one")
+
+    assert entries(ctx)[1].read_by == set()
+
+
+def test_context_file_write_leaves_other_readers_markers_untouched_when_marking_writer(ctx):
+    write_entry(ctx, "Reviewer-bbbbbb", "review-notes", "r")
+    read_new(ctx, "Developer-3f9a1c")
+    read_new(ctx, "Planner-cccccc")
+
+    write_entry(ctx, "Developer-3f9a1c", "work", "one")
+
+    assert entries(ctx)[0].read_by == {"Reviewer-bbbbbb", "Developer-3f9a1c", "Planner-cccccc"}
+    assert entries(ctx)[1].read_by == {"Developer-3f9a1c"}
+
+
+def test_context_file_write_append_marks_entry_read_by_writer_when_it_had_read_everything(ctx):
+    write_entry(ctx, "Developer-3f9a1c", "work", "one")
+    read_new(ctx, "Planner-cccccc")
+
+    write_entry(ctx, "Developer-3f9a1c", "work", "two")
+
+    assert entries(ctx)[0].text == "one\n\ntwo"
+    assert entries(ctx)[0].read_by == {"Developer-3f9a1c"}
+
+
+def test_context_file_write_append_does_not_mark_writer_when_it_had_unread_entries(ctx):
+    write_entry(ctx, "Reviewer-bbbbbb", "review-notes", "r")
+    write_entry(ctx, "Developer-3f9a1c", "work", "two")  # unread review before it: not marked
+    write_entry(ctx, "Developer-3f9a1c", "work", "three")  # append; writer never read the review
+
+    assert entries(ctx)[1].text == "two\n\nthree"
+    assert entries(ctx)[1].read_by == set()
+
+
+def test_context_file_ask_question_marks_question_read_by_writer_when_it_had_read_everything(ctx):
+    ask_question(ctx, "Researcher-ab12cd", "one?")
+
+    assert entries(ctx)[0].read_by == {"Researcher-ab12cd"}
+
+
+def test_context_file_ask_question_does_not_mark_question_when_writer_has_unread_entries(ctx):
+    write_entry(ctx, "User", "user-input", "hi")
+
+    ask_question(ctx, "Researcher-ab12cd", "one?")
+
+    assert entries(ctx)[1].read_by == set()
+
+
+# --- chat_workers.py -----------------------------------------------------------------
+
+from team_chat import (  # noqa: E402
+    bump_worker, lookup_worker, register_worker, remove_worker, replace_worker,
+)
+from context_chat import read_workers  # noqa: E402
+
+
+def workers(path):
+    return read_workers(split_head(path.read_text(encoding="utf-8"))[0])
+
+
+def test_chat_workers_register_adds_entry_to_frontmatter_and_keeps_discussion(ctx):
+    write_entry(ctx, "Developer-3f9a1c", "work", "one")
+
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+
+    assert workers(ctx) == ["Developer-3f9a1c|agent1|developer|fixing|0"]
+    assert [e.text for e in entries(ctx)] == ["one"]
+    assert "work_item_id: X-1" in ctx.read_text()
+
+
+def test_chat_workers_register_same_identity_replaces_the_entry(ctx):
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+    register_worker(ctx, "Developer-3f9a1c", "agent2", "developer", "fixing_pr")
+
+    assert workers(ctx) == ["Developer-3f9a1c|agent2|developer|fixing_pr|0"]
+
+
+def test_chat_workers_register_two_workers_keeps_both(ctx):
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+    register_worker(ctx, "Reviewer-aaaaaa", "agent2", "reviewer", "reviewing")
+
+    assert len(workers(ctx)) == 2
+
+
+def test_chat_workers_lookup_returns_latest_entry_for_reuse_key(ctx):
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+    register_worker(ctx, "Developer-aaaaaa", "agent2", "developer", "fixing")
+
+    found = lookup_worker(ctx, "developer")
+
+    assert found == {"identity": "Developer-aaaaaa", "agent_id": "agent2",
+                     "reuse_key": "developer", "step": "fixing", "resumes": 0}
+
+
+def test_chat_workers_lookup_unknown_reuse_key_returns_none(ctx):
+    assert lookup_worker(ctx, "developer") is None
+
+
+def test_chat_workers_remove_deletes_entry_and_reports_it(ctx):
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+
+    assert remove_worker(ctx, "Developer-3f9a1c") is True
+    assert workers(ctx) == []
+    assert remove_worker(ctx, "Developer-3f9a1c") is False
+
+
+def test_chat_workers_replace_drops_old_entry_and_registers_new(ctx):
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+
+    replace_worker(ctx, "Developer-3f9a1c", "Developer-aaaaaa", "agent2", "developer", "fixing")
+
+    assert workers(ctx) == ["Developer-aaaaaa|agent2|developer|fixing|0"]
+
+
+def test_chat_workers_replace_unknown_old_identity_still_registers_new(ctx):
+    replace_worker(ctx, "Developer-3f9a1c", "Developer-aaaaaa", "agent2", "developer", "fixing")
+
+    assert workers(ctx) == ["Developer-aaaaaa|agent2|developer|fixing|0"]
+
+
+def test_chat_workers_bump_counts_resumes(ctx):
+    register_worker(ctx, "Developer-3f9a1c", "agent1", "developer", "fixing")
+
+    assert bump_worker(ctx, "Developer-3f9a1c") == 1
+    assert bump_worker(ctx, "Developer-3f9a1c") == 2
+    assert lookup_worker(ctx, "developer")["resumes"] == 2
+
+
+def test_chat_workers_bump_unknown_identity_is_an_error(ctx):
+    with pytest.raises(ContextFileError):
+        bump_worker(ctx, "Developer-3f9a1c")
+
+
+@pytest.mark.parametrize("identity,agent_id,key,step", [
+    ("Dev eloper", "a", "developer", "fixing"),
+    ("Developer-3f9a1c", "a|b", "developer", "fixing"),
+    ("Developer-3f9a1c", "", "developer", "fixing"),
+    ("Developer-3f9a1c", "a", "dev\nkey", "fixing"),
+    ("Developer-3f9a1c", "a", "developer", "fix ing"),
+])
+def test_chat_workers_register_rejects_invalid_fields_and_leaves_file_unchanged(ctx, identity, agent_id, key, step):
+    before = ctx.read_text()
+
+    with pytest.raises(ContextFileError):
+        register_worker(ctx, identity, agent_id, key, step)
+
+    assert ctx.read_text() == before
+
+
+def test_chat_workers_missing_file_is_an_error(tmp_path):
+    with pytest.raises(ContextFileError):
+        register_worker(tmp_path / "nope.md", "Developer-3f9a1c", "a", "developer", "fixing")
+
+
+def test_chat_workers_concurrent_registrations_lose_nothing(ctx):
+    import concurrent.futures
+    ids = [f"Developer-{i:06x}" for i in range(8)]
+
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: register_worker(ctx, i, "a" + i[-3:], "key" + i[-1], "fixing"), ids))
+
+    assert len(workers(ctx)) == 8
+
+
+def test_chat_workers_cli_register_lookup_bump_remove_and_exit_codes(ctx):
+    base = ["--context-file", str(ctx)]
+    r = run("chat_workers.py", *base, "register", "--identity", "Developer-3f9a1c",
+            "--agent-id", "agent1", "--reuse-key", "developer", "--step", "fixing")
+    assert r.returncode == 0
+    r = run("chat_workers.py", *base, "lookup", "--reuse-key", "developer")
+    assert json.loads(r.stdout)["agent_id"] == "agent1"
+    assert run("chat_workers.py", *base, "lookup", "--reuse-key", "reviewer").returncode == 1
+    r = run("chat_workers.py", *base, "bump", "--identity", "Developer-3f9a1c")
+    assert r.stdout.strip() == "1"
+    r = run("chat_workers.py", *base, "replace", "--old-identity", "Developer-3f9a1c",
+            "--identity", "Developer-aaaaaa", "--agent-id", "agent2", "--reuse-key", "developer",
+            "--step", "fixing")
+    assert r.returncode == 0
+    assert run("chat_workers.py", *base, "remove", "--identity", "Developer-aaaaaa").returncode == 0
+    assert run("chat_workers.py", *base, "remove", "--identity", "Developer-aaaaaa").returncode == 1
+
+
+def test_chat_workers_cli_invalid_identity_exits_2(ctx):
+    r = run("chat_workers.py", "--context-file", str(ctx), "register", "--identity", "bad id",
+            "--agent-id", "a", "--reuse-key", "developer", "--step", "fixing")
+    assert r.returncode == 2
+    assert "error:" in r.stderr
+
+
+def test_chat_workers_register_replaces_earlier_entry_with_same_reuse_key(ctx):
+    register_worker(ctx, "Developer-aaaaaa", "a1", "developer", "refactoring")
+    register_worker(ctx, "Reviewer-bbbbbb", "a2", "reviewer", "reviewing")
+
+    register_worker(ctx, "Developer-cccccc", "a3", "developer", "fixing")
+
+    assert workers(ctx) == ["Reviewer-bbbbbb|a2|reviewer|reviewing|0",
+                            "Developer-cccccc|a3|developer|fixing|0"]
+
+
+def test_chat_workers_mutations_drop_malformed_entries_instead_of_failing(ctx):
+    from context_chat import read_workers, write_workers
+    head, body = split_head(ctx.read_text(encoding="utf-8"))
+    ctx.write_text(write_workers(head, ["garbage", "Developer-aaaaaa|a1|developer|fixing|0"])
+                   + "\n" + body, encoding="utf-8")
+
+    assert remove_worker(ctx, "Developer-aaaaaa") is True
+    assert workers(ctx) == []
 
 
 def test_team_chat_get_property_reads_frontmatter_and_project_configuration(ctx):

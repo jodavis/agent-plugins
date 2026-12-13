@@ -51,7 +51,7 @@ TAGS = {
     "last-failure": "Orchestrator",
     "validate-result": "Script Runner",
     "readiness-build": "Script Runner",
-    "pr-url": "Hacker",
+    "pr-url": "Developer",
     "logs": "Script Runner",
     "question": "Orchestrator",
 }
@@ -254,3 +254,120 @@ def latest_matching(entries: list[Entry], name: str, predicate) -> Entry | None:
         if entry.name == name and predicate(entry):
             return entry
     return None
+
+
+# --- Worker registry (frontmatter `workers:` list) -----------------------------------------
+# One flat string per live worker: `<identity>|<agent-id>|<reuse-key>|<step>|<resumes>`.
+# `|` cannot appear in an identity, so it is a safe delimiter.
+
+WORKERS_KEY = "workers"
+_WORKER_FIELD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+
+
+def format_worker(identity: str, agent_id: str, reuse_key: str, step: str, resumes: int = 0) -> str:
+    check_identity(identity, "identity")
+    for label, value in (("agent id", agent_id), ("reuse key", reuse_key), ("step", step)):
+        if not isinstance(value, str) or not _WORKER_FIELD_RE.fullmatch(value):
+            raise ValueError(f"invalid {label} {value!r}: use letters, digits, '_', '-', '.' or ':'")
+    if not isinstance(resumes, int) or resumes < 0:
+        raise ValueError(f"invalid resume count {resumes!r}")
+    return f"{identity}|{agent_id}|{reuse_key}|{step}|{resumes}"
+
+
+def parse_worker(text: str) -> dict:
+    parts = text.split("|")
+    if len(parts) == 4:
+        parts.append("0")
+    if len(parts) != 5:
+        raise ValueError(f"malformed worker entry {text!r}")
+    identity, agent_id, reuse_key, step, resumes = parts
+    try:
+        count = int(resumes)
+    except ValueError:
+        raise ValueError(f"malformed worker entry {text!r}") from None
+    return {"identity": identity, "agent_id": agent_id, "reuse_key": reuse_key,
+            "step": step, "resumes": count}
+
+
+def try_parse_worker(text: str) -> dict | None:
+    """parse_worker, or None for a malformed entry."""
+    try:
+        return parse_worker(text)
+    except ValueError:
+        return None
+
+
+def bump_resume(workers: list[str], identity: str) -> list[str]:
+    """`workers` with `identity`'s resume count raised by one (unchanged if it is not there)."""
+    out = []
+    for text in workers:
+        p = try_parse_worker(text)
+        if p is not None and p["identity"] == identity:
+            p["resumes"] += 1
+            text = format_worker(**p)
+        out.append(text)
+    return out
+
+
+def latest_worker(workers: list[str], reuse_key: str) -> dict | None:
+    """The most recently registered worker with `reuse_key`, skipping malformed entries."""
+    found = None
+    for text in workers:
+        try:
+            parsed = parse_worker(text)
+        except ValueError:
+            continue
+        if parsed["reuse_key"] == reuse_key:
+            found = parsed
+    return found
+
+
+def _frontmatter_end(lines: list[str]) -> int | None:
+    if not lines or lines[0] != "---":
+        return None
+    for i in range(1, len(lines)):
+        if lines[i] == "---":
+            return i
+    return None
+
+
+def _is_workers_key(line: str) -> bool:
+    return line == f"{WORKERS_KEY}:" or line.startswith(f"{WORKERS_KEY}: ")
+
+
+def read_workers(head: str) -> list[str]:
+    """The `workers:` list items from a context file head's frontmatter (empty if absent)."""
+    lines = head.split("\n")
+    end = _frontmatter_end(lines)
+    if end is None:
+        return []
+    items: list[str] = []
+    in_list = False
+    for line in lines[1:end]:
+        if _is_workers_key(line):
+            in_list = True
+        elif in_list and line.startswith("- "):
+            items.append(line[2:])
+        else:
+            in_list = False
+    return items
+
+
+def write_workers(head: str, workers: list[str]) -> str:
+    """Return `head` with its frontmatter `workers:` list replaced by `workers`."""
+    lines = head.split("\n")
+    end = _frontmatter_end(lines)
+    if end is None:
+        raise ValueError("context file has no frontmatter")
+    kept = []
+    skipping = False
+    for line in lines[1:end]:
+        if _is_workers_key(line):
+            skipping = True
+            continue
+        if skipping and line.startswith("- "):
+            continue
+        skipping = False
+        kept.append(line)
+    block = [f"{WORKERS_KEY}:"] + [f"- {w}" for w in workers]
+    return "\n".join(["---"] + kept + block + lines[end:])

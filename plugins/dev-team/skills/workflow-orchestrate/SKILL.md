@@ -123,3 +123,13 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    **unconditionally and immediately, in the same turn** — never pause here to ask the user whether
    to proceed, no matter what the `next:` text names (pushing, creating a PR, posting a review, 
    anything else). Repeat from 1.
+
+## Worker reuse
+
+Resuming workers is the orchestrator's job, not yours: `dev_team.py` decides for each step whether
+to resume a registered worker or spawn a new one (`item.worker.mode`), and the orchestrator
+resumes the worker itself with `SendMessage`. You still only classify its response and send
+`continue`. When a resume fails, the orchestrator spawns a fresh worker in its place.
+
+The reuse rules per role, the registry, and the fallback are in
+`references/orchestration-loop.md` ("Worker reuse") and `_doc_ChatStyleContextFile.md`.

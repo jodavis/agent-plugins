@@ -17,13 +17,14 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
 from pipeline_context import PipelineContext  # also puts use-team-chat/scripts on sys.path
-from context_chat import parse_entries  # noqa: E402
+from context_chat import latest_worker, parse_entries  # noqa: E402
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
 # output (e.g. arrows, bullets) don't crash on Windows cp1252 terminals.
@@ -288,6 +289,44 @@ def _project_configuration(ctx: "PipelineContext") -> dict:
     if not ctx.project_configuration:
         return {}
     return json.loads(ctx.project_configuration)
+
+
+DEFAULT_WORKER_RESUME_CAP = 5
+
+
+def _worker_resume_cap(ctx: "PipelineContext") -> int:
+    """`pipeline.worker-resume-cap` from the project configuration: how many times one worker
+    is resumed before a fresh one replaces it. Default 5; 0 means never resume. Plain scalars
+    arrive as strings (see merge_config.py), so parse with a fallback to the default."""
+    pipeline = _project_configuration(ctx).get("pipeline") or {}
+    try:
+        cap = int(pipeline.get("worker-resume-cap", DEFAULT_WORKER_RESUME_CAP))
+    except (TypeError, ValueError):
+        return DEFAULT_WORKER_RESUME_CAP
+    return cap if cap >= 0 else DEFAULT_WORKER_RESUME_CAP
+
+
+def _worker(ctx: "PipelineContext", writer: str, reuse_key: str, step: str) -> dict:
+    """The `worker` object for a spawn_agent/run_script descriptor: resume the registered worker
+    for `reuse_key` (empty = never reused) while it is under the resume cap, else spawn a fresh
+    one with a new writer identity. The orchestrator registers agent IDs with chat_workers.py;
+    the step machine only counts resumes (see PipelineContext.note_resume)."""
+    if reuse_key:
+        registered = latest_worker(ctx.workers, reuse_key)
+        if registered is not None and registered["resumes"] < _worker_resume_cap(ctx):
+            # The step machine counts the resume itself (applied in save()), so the cap does not
+            # depend on the orchestrator reporting it. fallback_identity is the identity to use
+            # if the resume fails and the orchestrator spawns a fresh worker instead.
+            ctx.note_resume(registered["identity"])
+            return {"mode": "resume", "identity": registered["identity"],
+                    "agent_id": registered["agent_id"], "reuse_key": reuse_key, "step": step,
+                    "fallback_identity": _new_identity(writer)}
+    return {"mode": "spawn", "identity": _new_identity(writer),
+            "reuse_key": reuse_key, "step": step}
+
+
+def _new_identity(writer: str) -> str:
+    return f"{writer}-{uuid.uuid4().hex[:6]}"
 
 
 def _resolve_validation_script(config: dict, repo_root: Path) -> str | None:
@@ -580,6 +619,7 @@ class ResearchStep(Step):
             "args": ctx.work_item_id,
             "read_sections": ["invocation", "spec-feedback"],
             "writer": "Researcher", "topic": "spec-research",
+            "worker": _worker(self._ctx, "Researcher", "researcher", self.handles),
             "result_format": "located | generated | needs_input",
         }
 
@@ -663,6 +703,7 @@ class PrepareWorkspaceStep(Step):
             "args": ctx.work_item_id,
             "read_sections": ["invocation"],
             "writer": "Planner", "topic": "workspace-setup",
+            "worker": _worker(self._ctx, "Planner", "", self.handles),
             "result_format": "successful",
         }]
 
@@ -701,6 +742,7 @@ class PlanStep(Step):
             "args": f"{ctx.work_item_id} {ctx.spec_path}",
             "read_sections": [],
             "writer": "Planner", "topic": "brief",
+            "worker": _worker(self._ctx, "Planner", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -740,6 +782,7 @@ class BuildStep(Step):
             "context_file": str(self._context_path),
             "read_sections": ["brief"],
             "writer": "Hacker", "topic": "work",
+            "worker": _worker(self._ctx, "Hacker", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -780,6 +823,7 @@ class RefactorStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": "Developer", "topic": "refactor-summary",
+            "worker": _worker(self._ctx, "Developer", "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -825,6 +869,7 @@ class ValidateStep(Step):
             "command": validate_command,
             "log_file": str(log_path),
             "writer": "Script_Runner", "topic": "validate-result",
+            "worker": _worker(self._ctx, "Script_Runner", "", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -888,13 +933,14 @@ class CreatePrStep(Step):
             read_sections.append("refactor-summary")
         return [{
             "action": "spawn_agent",
-            "message": "Implementation complete. Hacker is creating a pull request.",
-            "agent": "dev-team:hacker",
+            "message": "Implementation complete. Developer is creating a pull request.",
+            "agent": "dev-team:developer",
             "skill": "create-pr-from-context",
             "args": ctx.work_item_id,
             "context_file": str(self._context_path),
             "read_sections": read_sections,
-            "writer": "Hacker", "topic": "pr-url",
+            "writer": "Developer", "topic": "pr-url",
+            "worker": _worker(self._ctx, "Developer", "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -941,6 +987,7 @@ class ReviewStep(Step):
             "context_file": str(self._context_path),
             "read_sections": ["brief"],
             "writer": "Reviewer", "topic": "review-notes",
+            "worker": _worker(self._ctx, "Reviewer", "reviewer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -1007,6 +1054,7 @@ class ReviewerReadinessCheckStep(Step):
             "context_file": str(self._context_path),
             "read_sections": ["brief"],
             "writer": "Reviewer", "topic": "readiness-review",
+            "worker": _worker(self._ctx, "Reviewer", "", "readiness_check"),
             "result_format": "success | failed",
         }]
 
@@ -1047,6 +1095,7 @@ class BuildValidationStep(Step):
             "command": command,
             "log_file": str(log_path),
             "writer": "Script_Runner", "topic": "readiness-build",
+            "worker": _worker(self._ctx, "Script_Runner", "", "readiness_check"),
             "result_format": "success | failed",
         }]
 
@@ -1169,6 +1218,7 @@ class FixStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": writer, "topic": topic,
+            "worker": _worker(self._ctx, writer, "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -1231,6 +1281,7 @@ class FixPrStep(Step):
             "context_file": str(self._context_path),
             "read_sections": read_sections,
             "writer": writer, "topic": topic,
+            "worker": _worker(self._ctx, writer, "developer", self.handles),
             "result_format": "success | failed",
         }]
 
@@ -1346,8 +1397,13 @@ class DevTeamPipeline:
             # "is my data here yet" signal (e.g. ctx.validate_result) — calling get_actions()
             # again during an after-hook resumption would misread that consumed signal as
             # "no result yet" and re-dispatch the main action a second time.
+            reemit = bool(self.ctx.pending_agent) and self.ctx.pending_agent == _step_pending_key(step)
             actions = step.get_actions()
             if actions:
+                if reemit:
+                    # The same step's work is re-emitted while still pending (its result has not
+                    # arrived yet): it is not a new resume, so do not count it again.
+                    self.ctx.discard_resume_counts()
                 self.ctx.pending_agent = _step_pending_key(step)
                 self.ctx.save(self.context_path)
                 exit_with_actions(actions)
@@ -1443,6 +1499,10 @@ class DevTeamPipeline:
                     exit_with_actions([_troubleshooter_descriptor(
                         "review_loop", self.context_path, self.ctx
                     )])
+
+        if self.ctx.workers:
+            self.ctx.workers = []
+            self.ctx.save(self.context_path)
 
         if self.machine.state == "done":
             exit_with_actions([{

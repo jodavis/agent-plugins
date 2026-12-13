@@ -17,8 +17,9 @@ if str(_TEAM_CHAT_SCRIPTS) not in _sys.path:
     _sys.path.insert(0, str(_TEAM_CHAT_SCRIPTS))
 
 from context_chat import (  # noqa: E402
-    Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, file_lock, format_entry_obj,
-    new_id, now_timestamp, open_question, parse_entries, split_head,
+    Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, bump_resume, file_lock,
+    format_entry_obj, new_id, now_timestamp, open_question, parse_entries, read_workers,
+    split_head,
 )
 
 # per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
@@ -75,6 +76,10 @@ class PipelineContext:
     # "" (no question outstanding), "pending" (waiting on the user's reply to the Researcher's
     # question or approval request), or "approved".
     spec_approval: str = field(default="", metadata=FRONTMATTER_FIELD)
+    # Registry of live, resumable workers, one `<identity>|<agent-id>|<reuse-key>|<step>|<resumes>`
+    # string each (see context_chat.format_worker). The orchestrator maintains it through
+    # chat_workers.py; save() keeps the on-disk list unless this run changed it.
+    workers: list = field(default_factory=list, metadata=FRONTMATTER_FIELD)
     invocation_prompt: str = ""
     project_configuration: str = ""
     started: datetime.datetime = field(default_factory=datetime.datetime.now, metadata=FRONTMATTER_FIELD)
@@ -95,6 +100,8 @@ class PipelineContext:
     user_input: str = ""
     entries: list = field(default_factory=list, repr=False)
     _snapshot: dict = field(default_factory=dict, repr=False)
+    _workers_loaded: list = field(default_factory=list, repr=False)
+    _resume_counts: list = field(default_factory=list, repr=False)
 
     def _derive(self):
         """Populate the per-step fields (a view over the chat entries) from self.entries."""
@@ -177,7 +184,41 @@ class PipelineContext:
 
     def save(self, path):
         self.last_updated = datetime.datetime.now()
+        self._sync_entries()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with file_lock(path):
+            self.entries = self._merge_disk_entries(path)
+            self._merge_disk_workers(path)
+            lines = self._frontmatter_and_head_lines()
+            for entry in self.entries:
+                lines.append(format_entry_obj(entry))
+            atomic_write(path, "\n".join(lines) + "\n")
+        self._workers_loaded = list(self.workers)
+        # The merge may have brought in entries a script wrote since load(); re-derive so the
+        # per-step fields match what is now on disk.
+        self._derive()
 
+    def note_resume(self, identity):
+        """Count one resume of `identity`; applied to the registry on the next save()."""
+        self._resume_counts.append(identity)
+
+    def discard_resume_counts(self):
+        self._resume_counts = []
+
+    def _merge_disk_workers(self, path):
+        """The registry is maintained by scripts (chat_workers.py) between load() and save(),
+        so the disk list wins unless this run changed it. Resumes counted with note_resume() are
+        then applied to the disk list."""
+        if self.workers == self._workers_loaded:
+            try:
+                self.workers = read_workers(split_head(path.read_text(encoding="utf-8"))[0])
+            except FileNotFoundError:
+                pass
+        for identity in self._resume_counts:
+            self.workers = bump_resume(self.workers, identity)
+        self._resume_counts = []
+
+    def _frontmatter_and_head_lines(self):
         lines = [
             "---",
             f"work_item_id: {self.work_item_id}",
@@ -199,6 +240,8 @@ class PipelineContext:
             f"source_checkout: {self.source_checkout}",
             f"spec_source: {self.spec_source}",
             f"spec_approval: {self.spec_approval}",
+            "workers:",
+            *[f"- {w}" for w in self.workers],
             f"started: {self.started.isoformat()}",
             f"last_updated: {self.last_updated.isoformat()}",
         ]
@@ -215,20 +258,9 @@ class PipelineContext:
             f"# {self.work_item_id} Dev Team Context",
             "",
         ]
-
         if self.project_configuration:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
-
-        self._sync_entries()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with file_lock(path):
-            self.entries = self._merge_disk_entries(path)
-            for entry in self.entries:
-                lines.append(format_entry_obj(entry))
-            atomic_write(path, "\n".join(lines) + "\n")
-        # The merge may have brought in entries a script wrote since load(); re-derive so the
-        # per-step fields match what is now on disk.
-        self._derive()
+        return lines
 
     def _merge_disk_entries(self, path):
         """Entries other writers (the write script) added or changed since load() must survive
@@ -309,7 +341,9 @@ class PipelineContext:
             source_checkout=meta.get("source_checkout", ""),
             spec_source=meta.get("spec_source", ""),
             spec_approval=meta.get("spec_approval", ""),
+            workers=list(meta["workers"]) if isinstance(meta.get("workers"), list) else [],
         )
+        ctx._workers_loaded = list(ctx.workers)
 
         try:
             ctx.started = datetime.datetime.fromisoformat(meta["started"])

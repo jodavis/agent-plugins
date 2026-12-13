@@ -105,7 +105,8 @@ The project configuration is the full merged configuration (the same JSON
 
 ## Reading new messages
 
-After you are oriented, read only what is new since you last read:
+After you are oriented, read only what is new since you last read. A worker the pipeline
+resumes for a later round starts here instead of getting oriented again:
 
 ```bash
 python3 "<skill-dir>/scripts/chat_read.py" --context-file <context-file> --identity <identity>
@@ -171,6 +172,25 @@ python3 "<skill-dir>/scripts/chat_question.py" --context-file <context-file>
 It prints `{"id": ..., "asked_by": ..., "question": ...}`, or exits 1 when no question is waiting.
 Show the question to the user as it is. Then post the user's reply in their own words, verbatim, as
 the `User` on the `user-input` topic (see "Posting a message"). No other agent ever posts as `User`.
+
+## Keeping the worker registry (orchestrator only)
+
+The team chat keeps a registry of the live workers the pipeline can resume: each worker's
+identity, its agent ID, its reuse key (the role that is reused, e.g. `developer`) and the step it
+serves. Only the orchestrator changes it; workers never do.
+
+```bash
+python3 "<skill-dir>/scripts/chat_workers.py" --context-file <context-file> <command> ...
+```
+
+| Command | Arguments | Use it to |
+|---|---|---|
+| `register` | `--identity --agent-id --reuse-key --step` | Record a newly spawned worker. It takes the place of any earlier worker with the same reuse key |
+| `replace` | `--old-identity --identity --agent-id --reuse-key --step` | Put a fresh worker in place of one whose resume failed |
+| `lookup` | `--reuse-key` | Print the live worker for that role as JSON; exit 1 if none |
+| `remove` | `--identity` | Drop a worker; exit 1 if it was not registered |
+
+Exit 2 means bad arguments (message on stderr): stop and report it.
 
 ## Confirming the working branch
 

@@ -602,6 +602,62 @@ class TestSaveMergesScriptWrites:
         loaded.save(path)
         assert parse_entries(path.read_text(encoding="utf-8"))[-1].consumed is False
 
+    def test_save_then_load_roundtrips_workers_registry(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        ctx = PipelineContext(work_item_id="ADR-TEST",
+                              workers=["Developer-3f9a1c|a1|developer|fixing|2", "Reviewer-aaaaaa|a2|reviewer|reviewing|0"])
+
+        ctx.save(path)
+
+        assert PipelineContext.load(path).workers == ctx.workers
+
+    def test_save_then_load_roundtrips_empty_workers_registry_as_empty_list(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST").save(path)
+
+        loaded = PipelineContext.load(path)
+
+        assert loaded.workers == []
+        assert "workers" not in loaded.extra_frontmatter
+
+    def test_load_file_without_workers_key_has_empty_registry(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        path.write_text("---\nwork_item_id: X\n---\n\n# X\n", encoding="utf-8")
+
+        assert PipelineContext.load(path).workers == []
+
+    def test_save_keeps_workers_a_script_registered_between_load_and_save(self, tmp_path):
+        from context_chat import read_workers, split_head, write_workers
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST").save(path)
+        loaded = PipelineContext.load(path)
+        head, body = split_head(path.read_text(encoding="utf-8"))
+        path.write_text(write_workers(head, ["Developer-3f9a1c|a1|developer|fixing|0"]) + body,
+                        encoding="utf-8")
+        loaded.state = "fixing"
+
+        loaded.save(path)
+
+        assert read_workers(path.read_text(encoding="utf-8")) == ["Developer-3f9a1c|a1|developer|fixing|0"]
+        assert loaded.workers == ["Developer-3f9a1c|a1|developer|fixing|0"]
+        assert PipelineContext.load(path).state == "fixing"
+
+    def test_save_writes_workers_this_run_changed_over_the_disk_list(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        ctx = PipelineContext(work_item_id="ADR-TEST", workers=["Developer-3f9a1c|a1|developer|fixing|0"])
+        ctx.save(path)
+        loaded = PipelineContext.load(path)
+
+        loaded.workers = []
+        loaded.save(path)
+
+        assert PipelineContext.load(path).workers == []
+
     def test_open_question_reflects_entries(self, tmp_path):
         from pipeline_context import PipelineContext
         ctx = PipelineContext(work_item_id="ADR-TEST")
