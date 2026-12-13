@@ -10,11 +10,11 @@ description: Only use when instructed.
 
 Determine the work-item-id for the active task.
 
-Ensure the working repository and task context file are in a clean, ready-to-work state.
+Ensure the working repository and team chat are in a clean, ready-to-work state.
 
 ### 1 — Identify the authoritative exit criteria
 
-The spec file path should be populated in the context file.
+The spec file path should be populated in the team chat.
 Read the spec file and locate the section for the task key. Extract the exit criteria
 checklist as written in the spec — this is the authoritative source, not the task brief.
 If the spec has been updated since the brief was written, use the spec version.

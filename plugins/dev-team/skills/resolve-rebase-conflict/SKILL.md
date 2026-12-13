@@ -100,9 +100,8 @@ commit's own message carries forward unless the rebase specifically demands a ne
 - **Step 4 stopped on a conflict that couldn't be resolved with confidence, or a rebase is
   still in progress for any other reason:** your verdict is `"unresolved"`.
 
-Use the `write-scratch-deliverable` skill to write that single word (`resolved` or `unresolved`)
-in place of returning it as chat text — this is your deliverable, even though it's short; the
-caller (`monitor-prs`) reads it back from the merged context file, not from your chat response.
+Post that single word (`resolved` or `unresolved`) to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text — this is your deliverable, even though it's short; the caller (`monitor-prs`) reads it back from the team chat, not from your chat response.
 
 Either way, stop here. Do not run `git rebase --abort` or `git push` — the caller
 (`dev-team:monitor-prs`) runs `git rebase --abort` on `"unresolved"` to return to a clean

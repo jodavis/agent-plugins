@@ -152,15 +152,15 @@ For each `{task_id}` in `spawn`:
 
 1. Follow the `workflow-orchestrate` skill's procedure for `<task_id>` (arguments:
    `--work-item-id <task_id> --workflow implement-task-plan`). It resolves/creates `task_id`'s own
-   context file itself (no invocation prompt recorded — see its own step 1 for why: there's no
+   team chat itself (no invocation prompt recorded — see its own step 1 for why: there's no
    single top-level invocation text that describes one task out of a whole target set the way
    there is for a plain single-task `/implement <key>`). Spawn its orchestrator sub-agent in the
    background so this loop isn't blocked waiting on it before moving to the next task or the next poll.
    You'll have `agent_id`, `worktree_path`, and `worktree_branch` from your own spawn call.
    This task's pipeline now needs ongoing turn-by-turn driving (step 2d), not a single fire-and-forget 
    run — it only ever does one unit of work per turn, then waits to be resumed.
-2. Use the `use-context-file` skill to record the returned path/branch into that task's context
-   file as `worktree_path` / `worktree_branch` — the `Agent` tool only auto-cleans a worktree if
+2. Set that task's team chat's `worktree_path` / `worktree_branch` properties to the returned
+   path/branch — the `Agent` tool only auto-cleans a worktree if
    the spawned agent made *no* changes, which never applies here, so this is what makes the
    worktree findable for cleanup later.
 3. Add `task_id` and the returned `agent_id` to this session's own in-session "live spawn handle"
@@ -186,7 +186,7 @@ rather than waiting for a restart to trigger step 1's own reconciliation. If eve
 healthy, wait 30 seconds and re-invoke step 2a again. If something else looks broken for a
 specific task_id (not covered by the staleness check) — e.g. a `running` entry reports a state
 that doesn't square with what's expected — run the troubleshooter agent (see "Running the
-troubleshooter agent" below) against that task_id's own context file, resolved the same way step
+troubleshooter agent" below) against that task_id's own team chat, resolved the same way step
 2c already resolves it, rather than continuing to poll blindly. This is a secondary safety net for
 a session that dies without ever sending a single turn notification at all — per-turn driving
 (below) can't detect that on its own, but it catches most troubleshooting before it ever reaches
@@ -208,8 +208,10 @@ task's `agent_id` it came from:
   no matter what the progress text names (pushing, creating a PR, posting a review, anything
   else); this pipeline runs autonomously and that step already decided it's safe — and keep
   tracking the task as live.
-- **Question:** ask the user directly, then `SendMessage(to: <agent_id>, message: <their answer>)`
-  once they respond, and keep tracking the task as live.
+- **Question** (`question: open`): get the question waiting for the user from that task's team
+  chat, ask the user directly, and post their answer verbatim as the `User` (see
+  `workflow-orchestrate/SKILL.md` step 3), then `SendMessage(to: <agent_id>, message:
+  "continue")`, and keep tracking the task as live.
 - **Terminal, success:** run step 2e below for this task_id, then stop tracking it as live.
 - **Terminal, failure or an unexpected report:** report it to the user in detail (task_id and the
   full response) immediately — don't wait for `concurrent_schedule.py`'s own later `blocked`/
@@ -223,7 +225,7 @@ observable "reached hand-off" event apart from that. For each task_id step 2d ju
 finished *successfully*:
 
 1. Reclaim the task's own now-finished implement-phase worktree (#232), if `worktree_path` is
-   recorded on the context file:
+   recorded in the team chat:
 
    - Confirm it's actually safe to remove: `git -C <worktree_path> status --porcelain=v1` must be
      empty, and `git -C <worktree_path> rev-list --left-right --count
@@ -270,7 +272,7 @@ human-required task never silently stalls the run without the user knowing to go
 
 When step 2d notices something broken for a specific task_id that isn't covered by the staleness
 check, don't try to fix it yourself. Spawn the troubleshooter agent to investigate, against that
-task_id's own context file — resolved the same way step 2c/`use-context-file` already resolves it
+task_id's own team chat — resolved the same way step 2c/`use-team-chat` already resolves it
 for that task, never `concurrent_schedule.py`'s own scheduler state file (a different, plain-JSON
 format, incompatible with `workflow-troubleshoot`'s YAML-frontmatter context-file convention):
 
@@ -287,26 +289,11 @@ Agent(
 Handle the outcome (a JSON object with `action` field), identically to how
 `workflow-orchestrate/references/orchestration-loop.md`'s own "Running the troubleshooter agent"
 section handles it:
-- `"continue"` → resume the poll loop at step 2a (the troubleshooter has edited that task's
-  context file)
+- `"continue"` → resume the poll loop at step 2a (the troubleshooter has fixed that task)
 - `"terminate"` → report the reason to the user and stop
-- `"needs_user_input"` →
-  1. Ask the user the troubleshooter's question
-  2. Write the user's answer to the `troubleshooter_input` frontmatter key in that task's context
-     file by passing the answer via stdin:
-     ```bash
-     python3 -c "
-     from pathlib import Path; import re, sys
-     path = Path('<task's own context_file>')
-     answer = sys.stdin.read().strip()
-     text = path.read_text(encoding='utf-8')
-     text = re.sub(r'troubleshooter_input:.*', lambda m: f'troubleshooter_input: {answer}', text)
-     path.write_text(text, encoding='utf-8')
-     " <<'ANSWER_HEREDOC'
-     <user_answer>
-     ANSWER_HEREDOC
-     ```
-  3. Call the troubleshooter again with the user's input
+- `"needs_user_input"` → the troubleshooter asked its question in that task's team chat. Get the
+  question waiting for the user, ask the user, post their answer verbatim as the `User` (see
+  `workflow-orchestrate/SKILL.md` step 3), then call the troubleshooter again.
 
 This dispatch is scoped to anomalies tied to one task_id. A scheduler-level anomaly — not tied to
 any task (e.g. `concurrent_schedule.py` itself exiting non-zero) — is out of scope for this
@@ -314,5 +301,5 @@ section; step 2a's existing stop-and-report handling covers that case unchanged.
 
 ## Skills
 
-- `use-context-file` — recording `worktree_path` / `worktree_branch` on a spawned task's
-  context file
+- `use-team-chat` — reading and writing each task's team chat: its `worktree_path` /
+  `worktree_branch` properties and the questions waiting for the user

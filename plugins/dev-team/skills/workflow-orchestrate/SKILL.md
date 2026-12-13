@@ -19,7 +19,7 @@ path; it is not an environment variable.
 
 ## Role
 
-You resolve the work item's context file (creating it on first use) and spawn the isolated
+You resolve the work item's team chat (creating it on first use) and spawn the isolated
 `dev-team:orchestrator` sub-agent that actually drives the pipeline, then drive that sub-agent
 turn by turn until its pipeline finishes. You run inline, in the same conversation as whatever
 invoked you — you are *not* the thing that gets spawned into isolation; the sub-agent is. Don't
@@ -38,9 +38,9 @@ preview, no matter what action it names.
 
 ## Steps
 
-### 1 — Resolve and create the context file
+### 1 — Resolve and create the team chat
 
-Use the `create-context-file` skill to resolve `<work-item-id>`'s context file path, creating it
+Use the `create-context-file` skill to find `<work-item-id>`'s team chat, starting it
 if it doesn't exist yet. Call the result `<context_file>`.
 
 If there's a single top-level command invocation visible earlier in your own conversation that
@@ -55,7 +55,7 @@ your own working directory: the checkout the user invoked from, before any workt
 Researcher reads a user's documentation edits from there. Pass through any `--untracked` and
 `--plan-file` you were given.
 
-This is a no-op if the context file already exists (a resumed run) — safe to always run, no
+This is a no-op if the team chat already exists (a resumed run) — safe to always run, no
 branching of your own needed.
 
 ### 2 — Spawn the orchestrator
@@ -74,9 +74,9 @@ The orchestrator always does exactly one unit of work per turn, then ends its tu
 resumed (see `references/orchestration-loop.md`'s "Ending a turn") — there is no mode where it
 runs the whole pipeline to completion on its own.
 
-Use the `use-context-file` skill to record the returned `worktree_path`/`worktree_branch` onto
-the context file, overwriting any values a prior (now-stopped) run of this skill for the same
-work item left behind — this is what step 3's own cleanup needs to find and reclaim this
+Use the `use-team-chat` skill to read and write the team chat. Set its `worktree_path` and
+`worktree_branch` properties to the returned values, overwriting any a prior (now-stopped) run of
+this skill for the same work item left behind — this is what step 3's own cleanup needs to find and reclaim this
 worktree once the pipeline finishes, and what makes that possible even across a session restart.
 
 ### 3 — Drive it
@@ -85,7 +85,7 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
 
 1. **Classify** its latest response:
    - Starts with `done: pipeline` → **terminal**.
-   - Doesn't match the terse `done: ... — next: ...` shape and poses a question → **question**.
+   - Starts with `question: open` → **question**.
    - Any other unexpected shape (a full-detail report that isn't a question) → **terminal**
      (treat as a failure).
    - Otherwise (`done: ... — next: ...`) → **routine**.
@@ -108,10 +108,14 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
    reporting). Stop following this procedure for this task.
 3. **Question:** this includes the `researching` step asking the user to approve a spec the
-   Researcher generated. Show the question as-is, including the spec's path, so the user can
-   open it. Get it in front of a human — directly, if that's you right now, or by whatever
-   means your own instructions use — then `SendMessage(to: <this task's agent id>, message: <the
-   answer>)` once you have one, and repeat from 1.
+   Researcher generated. Get the question waiting for the user from the team chat (see
+   `use-team-chat`'s "Answering a question for the user"). Show it as-is, including the spec's
+   path, so the user can open it. Get it in front of a human — directly, if that's you right now,
+   or by whatever means your own instructions use. Once you have the answer, post it to the team
+   chat yourself, in the user's own words (verbatim), as the `User` on the `user-input` topic,
+   even if the answer is literally `continue`. Then
+   `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat from 1. If no
+   question is waiting, treat the response as unexpected and report it.
 4. **Routine:** briefly summarize the orchestrator's `done: ... — next: ...` line for the user -
    one line, no expansion, no speculation about what's happening or why. This is a step-level
    status ping, not a report; save actual explanation for the Terminal and Question cases above,

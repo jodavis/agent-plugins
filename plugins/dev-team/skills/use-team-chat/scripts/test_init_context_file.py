@@ -2,7 +2,7 @@
 
 The script's filename is hyphenated (matching this skill's other scripts) and so
 isn't importable as a module — it's invoked as a subprocess here, the same way
-use-context-file's SKILL.md instructs callers to invoke it.
+use-team-chat's SKILL.md instructs callers to invoke it.
 
 Covers:
 - Fresh creation: default frontmatter, heading, and an embedded Project Configuration

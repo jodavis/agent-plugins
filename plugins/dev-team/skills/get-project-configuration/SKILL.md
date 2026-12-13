@@ -4,14 +4,13 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-## Check for an already-resolved context file first
+## Check the team chat first
 
-If a context file has already been resolved for the current work item earlier in this task (via
-`use-context-file`), read the needed field(s) from that file's `<!-- section:Project
-Configuration -->` section instead — it's the same merged JSON this skill would otherwise
-compute, cached once at the start of the pipeline workflow. Only fall through to "Getting the
-merged configuration" below when no such context file applies (e.g. a plain interactive session
-with no active work-item pipeline).
+If you are working in a work item's team chat (see `use-team-chat`), get its
+`project-configuration` property instead — it's the same merged JSON this skill would otherwise
+compute, saved once at the start of the pipeline workflow. Only fall through to "Getting the
+merged configuration" below when there is no team chat (e.g. a plain interactive session with no
+active work-item pipeline).
 
 ## Getting the merged configuration
 

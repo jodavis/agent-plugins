@@ -41,19 +41,19 @@ confirmed upstream `isolation: "worktree"` bug (Claude Code issues #51596, #3787
 can silently reuse a stale worktree/branch on an 8-hex-char ID-prefix collision — a dirty
 worktree at this point means it isn't the fresh one this task expects.
 
-### 2 — Check the context file for already-known values
+### 2 — Check the team chat for already-known values
 
-Use the `use-context-file` skill with the `work-item-id` to locate and read the context file.
-Read these frontmatter fields: `working_branch`, `spec_path`, `parent_work_item`, and
+Use the `use-team-chat` skill to read and write the team chat for the `work-item-id`. Get these
+properties: `working_branch`, `spec_path`, `parent_work_item`, and
 `tracked_work_item`. `tracked_work_item: false` means `<work-item-id>` is a slug `/implement`
 generated for a run with no work item, not a tracker key. **Never search for a spec or query a
 tracker here.** In the `/implement` pipeline the Researcher (`research-spec`) has already
 recorded `spec_path`, plus `parent_work_item` when the work belongs to an epic. Use those values.
 A pre-populated `base_branch` is never treated as a skip signal here — step 4 always recomputes
-the base branch regardless of any `base_branch` already on the context file.
+the base branch regardless of any `base_branch` already in the team chat.
 
-Also read `git-repo` and `documentation` from the same context file's
-`<!-- section:Project Configuration -->` section.
+Also read `git-repo` and `documentation` from the same team chat's `project-configuration`
+property.
 
 If `working_branch` is already known, this task's branch was already created by a previous run of
 this skill — skip straight to step 5, which simply checks it out (this skill's own branch-creation
@@ -69,15 +69,15 @@ Take `git-repo.working-branches.task`, substituting `<user-alias>` with `git-rep
 short kebab-case slug of the task. When `tracked_work_item` is `false`, the work-item-id already
 is that slug: drop `<slug>` and the separator in front of it rather than repeating it (e.g.
 `dev/claude/<task-work-item-id>-<slug>` becomes `dev/claude/add-csv-export`). Call the result
-`<working-branch>`. Write it to the context
-file's `working_branch` field via `use-context-file`.
+`<working-branch>`. Set the team chat's
+`working_branch` property to it.
 
 ### 4 — Determine the base branch
 
 **Untracked run (`tracked_work_item: false`):** there's no work item, epic, or stack to base
 on. Use the repository's default branch, `git symbolic-ref --short refs/remotes/origin/HEAD`
-with the `origin/` prefix stripped (falling back to `main`). Write it to `base_branch` via
-`use-context-file`, skip 4a–4f, and go to step 5.
+with the `origin/` prefix stripped (falling back to `main`). Set the `base_branch`
+property to it, skip 4a–4f, and go to step 5.
 
 #### 4a — Parent feature-work-item
 
@@ -108,8 +108,7 @@ The epic's spec branch is named like a task branch, not a special "feature" one 
    `<parent-feature-work-item-id>` has no spec branch yet, and that `/write-dev-spec` must be run
    for it before this task can start.
 
-Once `<feature-branch>` is known, write it to the context file's `base_branch` field via
-`use-context-file`.
+Once `<feature-branch>` is known, set the team chat's `base_branch` property to it.
 
 #### 4e — Pick this task's base branch from among its own dependencies
 
@@ -138,10 +137,9 @@ Otherwise:
    (`task_readiness.py`) never lets this task start until all of them are.
 
 2. If `anchor_task` is `null`, `<base-branch>` is `<feature-branch>` (already written in 4d — no
-   further write needed). Otherwise, use the `use-context-file` skill with `anchor_task` as an
-   explicit work-item-id to read its `working_branch` field — that is `<base-branch>`. Write it to
-   this task's own context file's `base_branch` field via `use-context-file` (overwriting the
-   `<feature-branch>` placeholder 4d wrote).
+   further write needed). Otherwise, get the `working_branch` property from the team chat of
+   `anchor_task` (an explicit work-item-id) — that is `<base-branch>`. Set this task's own
+   `base_branch` property to it (overwriting the `<feature-branch>` placeholder 4d wrote).
 
 This task's branch is **not** registered into the epic's `gh stack` here, and stays unregistered
 for the rest of implementation, review, and the readiness check — see this skill's own intro.
@@ -154,8 +152,7 @@ Reached only when no parent feature-work-item ID is known (4a). This
 task isn't part of a tracked epic/stack:
 - `work-item-type` is `jira`: stop and report an error — a feature-work-item branch is required
   for Jira-tracked task-work-items.
-- Otherwise: use `main` as the base branch, write it to the context file's `base_branch` field via
-  `use-context-file`.
+- Otherwise: use `main` as the base branch, and set the team chat's `base_branch` property to it.
 
 ### 5 — Create and verify the working branch
 

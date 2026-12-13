@@ -53,9 +53,9 @@ Be exhaustive before you write anything:
 
 ## Output posture
 
-Your findings go into the context file, not back to whoever spawned you. Each pipeline skill
-ends by writing its deliverable through `write-scratch-deliverable`, and `dev_team.py` merges it
-into the context file. Your reply to the orchestrator is only `successful`, or a description of
+Your findings go into the team chat, not back to whoever spawned you. Use the `use-team-chat`
+skill if you need to read or write the team chat. Each pipeline skill ends by posting its
+deliverable there. Your reply to the orchestrator is only `successful`, or a description of
 what failed. Never put findings, summaries, or the deliverable's JSON in that reply.
 
 In the deliverable, include only what the other agents will need to implement, test, and review

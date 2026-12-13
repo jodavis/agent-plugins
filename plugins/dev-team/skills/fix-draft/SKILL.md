@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are reading from the workflow context file, fixing issues in existing code, and committing changes locally to the repo.
+You are reading from the team chat, fixing issues in existing code, and committing changes locally to the repo.
 
 ## Steps
 
@@ -14,11 +14,11 @@ Use the `identify-work-item` skill to determine the `work-item-id` from the user
 
 ### 2 — Read the task brief
 
-Use the `read-task-brief` skill with the `work-item-id` to load the original task brief and work summary from the context file, and ensure the working branch is set up.
+Use the `read-task-brief` skill with the `work-item-id` to load the original task brief and work summary from the team chat, and ensure the working branch is set up.
 
 If the returned brief is empty, stop and report:
 
-> No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
+> No task brief was found in the team chat for `<work-item-id>`. Run the plan step before implementing.
 
 ### 3 — Load developer standards
 
@@ -55,5 +55,5 @@ Review the diff for unintended scope, missed issues, and convention violations.
 ### 6 — Report
 
 Compose a fix summary as structured prose: for each issue, one sentence describing what was
-changed and why. Use the `write-scratch-deliverable` skill to write it in place of returning it
-as chat text.
+changed and why. Post it to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text.

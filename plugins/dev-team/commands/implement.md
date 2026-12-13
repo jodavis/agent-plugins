@@ -32,7 +32,7 @@ Invoke the `workflow-orchestrate` skill with arguments:
 `--work-item-id <work-item-id> --workflow implement-task-plan`
 
 `workflow-orchestrate` runs inline, in this same conversation — it finds this command's own
-verbatim invocation text itself (to record on the context file) and records it there; nothing
+verbatim invocation text itself (to record in the team chat) and records it there; nothing
 here needs to compute or pass it along.
 
 Then stop.
@@ -63,11 +63,11 @@ user the following, then stop:
 
 #### 3b — Resume a run, or name a new one
 
-A context file persists each run so an interrupted one can pick up where it stopped. So an
+A team chat persists each run so an interrupted one can pick up where it stopped. So an
 existing run for this same request isn't a name clash: it's the run to resume.
 
-`<state-dir>` is the parent directory of a context file path computed the way the
-`use-context-file` skill's "Resolving the context file path" step does (the file needn't exist).
+`<state-dir>` is the parent directory of a team chat's location, found the way the
+`use-team-chat` skill's "Finding the team chat" step does (the file needn't exist).
 
 1. **The arguments name a run.** If they're a single kebab-case word and
    `<state-dir>/<arguments>.md` exists, resume that run: its slug is the arguments.
@@ -79,7 +79,7 @@ existing run for this same request isn't a name clash: it's the run to resume.
 3. **Otherwise, a new run.** Choose a short, natural kebab-case slug (two to five words)
    describing the change, e.g. `add-csv-export` or `retry-flaky-uploads`, based on the plan's
    title or the request. Don't use generic words like `adhoc`, `task`, or `change`, and it must
-   not match `[A-Z]+-\d+`. It names the context file, the working branch, and the PR. If
+   not match `[A-Z]+-\d+`. It names the team chat, the working branch, and the PR. If
    `<state-dir>/<slug>.md` already exists, it's a different request (step 2 didn't match it), so
    choose a different slug.
 
@@ -88,7 +88,7 @@ existing run for this same request isn't a name clash: it's the run to resume.
 Invoke the `workflow-orchestrate` skill with arguments:
 `--work-item-id <slug> --workflow implement-task-plan --untracked`, plus
 `--plan-file <plan-file>` if there's a plan. When resuming, pass the same arguments. They only
-take effect when a context file is first created.
+take effect when a team chat is first created.
 
 As in step 2, `workflow-orchestrate` records this command's verbatim invocation text itself.
 That text is the request the Researcher reads.

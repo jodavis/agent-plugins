@@ -7,8 +7,18 @@ import datetime
 import dataclasses
 from dataclasses import dataclass, field
 
-from context_chat import (
-    Entry, HEADER_RE, TAG_MEMBERS, format_entry, new_id, now_timestamp, parse_entries,
+import sys as _sys
+from pathlib import Path as _Path
+
+# The team chat format (context_chat.py) belongs to the use-team-chat skill; the step machine
+# uses it from there like every other reader and writer.
+_TEAM_CHAT_SCRIPTS = _Path(__file__).resolve().parents[2] / "use-team-chat" / "scripts"
+if str(_TEAM_CHAT_SCRIPTS) not in _sys.path:
+    _sys.path.insert(0, str(_TEAM_CHAT_SCRIPTS))
+
+from context_chat import (  # noqa: E402
+    Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, file_lock, format_entry_obj,
+    new_id, now_timestamp, open_question, parse_entries, split_head,
 )
 
 # per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
@@ -51,7 +61,6 @@ class PipelineContext:
     readiness_check_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
     consecutive_failures: int = field(default=0, metadata=FRONTMATTER_FIELD)
     review_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
-    troubleshooter_input: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_agent: str = field(default="", metadata=FRONTMATTER_FIELD)
     hook_phase: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_trigger: str = field(default="", metadata=FRONTMATTER_FIELD)
@@ -182,7 +191,6 @@ class PipelineContext:
             f"readiness_check_cycle_count: {self.readiness_check_cycle_count}",
             f"consecutive_failures: {self.consecutive_failures}",
             f"review_cycle_count: {self.review_cycle_count}",
-            f"troubleshooter_input: {self.troubleshooter_input}",
             f"pending_agent: {self.pending_agent}",
             f"hook_phase: {self.hook_phase}",
             f"pending_trigger: {self.pending_trigger}",
@@ -212,11 +220,37 @@ class PipelineContext:
             lines += ["<!-- section:Project Configuration -->", "", self.project_configuration.strip(), ""]
 
         self._sync_entries()
-        for entry in self.entries:
-            lines.append(format_entry(entry.name, entry.timestamp, entry.id, entry.text, entry.consumed))
-
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        with file_lock(path):
+            self.entries = self._merge_disk_entries(path)
+            for entry in self.entries:
+                lines.append(format_entry_obj(entry))
+            atomic_write(path, "\n".join(lines) + "\n")
+        # The merge may have brought in entries a script wrote since load(); re-derive so the
+        # per-step fields match what is now on disk.
+        self._derive()
+
+    def _merge_disk_entries(self, path):
+        """Entries other writers (the write script) added or changed since load() must survive
+        this rewrite. The disk entry wins (text, writer, other readers' markers); our entries
+        not yet on disk are appended; our step-machine read marker carries over only when the
+        entry's text is unchanged on disk."""
+        try:
+            disk = parse_entries(split_head(path.read_text(encoding="utf-8"))[1])
+        except FileNotFoundError:
+            return self.entries
+        ours = {e.id: e for e in self.entries}
+        merged = []
+        for d in disk:
+            mine = ours.pop(d.id, None)
+            if mine is not None and mine.consumed and mine.text.strip() == d.text.strip():
+                d.read_by.add(STEP_MACHINE)
+            merged.append(d)
+        merged.extend(e for e in self.entries if e.id in ours)
+        return merged
+
+    def open_question(self):
+        return open_question(self.entries)
 
     @classmethod
     def load(cls, path):
@@ -267,7 +301,6 @@ class PipelineContext:
             readiness_check_cycle_count=int(meta.get("readiness_check_cycle_count", 0)),
             consecutive_failures=int(meta.get("consecutive_failures", 0)),
             review_cycle_count=int(meta.get("review_cycle_count", 0)),
-            troubleshooter_input=meta.get("troubleshooter_input", ""),
             pending_agent=meta.get("pending_agent", ""),
             hook_phase=meta.get("hook_phase", ""),
             pending_trigger=meta.get("pending_trigger", ""),

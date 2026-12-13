@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are working with an existing PR, reading from a workflow context file, learning the architecture from documents in this repo, reviewing code changes, and creating a PR review.
+You are working with an existing PR, reading from a team chat, learning the architecture from documents in this repo, reviewing code changes, and creating a PR review.
 
 ## Steps
 
@@ -14,11 +14,11 @@ Use the `identify-work-item` skill to determine the `work-item-id` from the user
 
 ### 2 — Read the task brief
 
-Use the `read-task-brief` skill with the `work-item-id` to load the task brief from the context file and ensure the working branch is set up.
+Use the `read-task-brief` skill with the `work-item-id` to load the task brief from the team chat and ensure the working branch is set up.
 
 If the returned brief is empty, stop and report:
 
-> No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
+> No task brief was found in the team chat for `<work-item-id>`. Run the plan step before implementing.
 
 ### 3 — Load developer standards
 
@@ -85,5 +85,5 @@ block or trailing text:
 
 {"status": "approved|changes_requested", "pr_url": "https://github.com/..."}
 
-Use the `write-scratch-deliverable` skill to write the summary and JSON object together in place
-of returning them as chat text.
+Post the summary and JSON object together to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning them as chat text.

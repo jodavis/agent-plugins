@@ -41,5 +41,5 @@ Use the `write-task-brief` skill, providing:
 - The spec section (task context from step 2)
 - The combined findings from both codebase-search passes (step 3)
 
-Use the `write-scratch-deliverable` skill to write the task brief in place of returning it as
-chat text.
+Post the task brief to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text.

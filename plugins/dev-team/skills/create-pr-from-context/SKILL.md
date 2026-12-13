@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are reading from the context file, creating a new pull request in GitHub, and updating the context file.
+You are reading from the team chat, creating a new pull request in GitHub, and updating the team chat.
 
 ## Steps
 
@@ -14,15 +14,15 @@ Use the `identify-work-item` skill to determine the `work-item-id` from the user
 
 ### 2 — Read the task brief
 
-Use the `read-task-brief` skill with the `work-item-id` to load the task brief, ensure the working branch is set up, and retrieve the branch names from the context file.
+Use the `read-task-brief` skill with the `work-item-id` to load the task brief, ensure the working branch is set up, and retrieve the branch names from the team chat.
 
 If the returned brief is empty, stop and report:
 
-> No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
+> No task brief was found in the team chat for `<work-item-id>`. Run the plan step before implementing.
 
 ### 3 — Check if PR already exists
 
-If `pr_url` is already set in the context file, the PR has already been created. Output the PR URL and stop:
+If `pr_url` is already set in the team chat, the PR has already been created. Output the PR URL and stop:
 
 ```json
 {"pr_url": "<pr_url>"}
@@ -31,7 +31,7 @@ If `pr_url` is already set in the context file, the PR has already been created.
 ### 4 — Create the PR
 
 Use the `create-pr` skill, providing the `work-item-id`, working branch, `base_branch` (from the
-context file), and task brief content.
+team chat), and task brief content.
 
 This task's branch is never automatically registered into a `gh stack` — that's a manual step a
 human can do later (`gh stack link`, via `work-with-stacked-prs`), not something the pipeline
@@ -41,12 +41,13 @@ branch, or the working branch of whichever declared dependency sorts latest in t
 document order. This is what closes Issue-129 (PRs opening against the wrong base) — there is no
 separate stack-relative code path here to drift out of sync with it.
 
-### 5 — Update the context file
+### 5 — Report the PR to the team
 
-Use the `use-context-file` skill to write the returned PR URL to the `pr_url` frontmatter field in the context file.
+Use the `use-team-chat` skill to read and write the team chat. Set the team chat's `pr_url`
+property to the returned PR URL.
 
-Use the `write-scratch-deliverable` skill to write the following in place of returning it as chat
-text:
+Post the following to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text:
 
 ```json
 {"pr_url": "https://github.com/..."}

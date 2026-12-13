@@ -54,7 +54,7 @@ Decisions already made in the spec that directly constrain this task's implement
 Only relevant when the spec has a `## Component Breakdown` section (see `dev-spec-first-draft`
 for the table format: `| Component | Type | Responsibility | Depends on |`). That table lives
 once, spec-wide — not inside this task's own spec-section excerpt — so look it up separately:
-use the `use-context-file` skill with the task key to read `spec_path` from the context file,
+get the `spec_path` property from the task's team chat (use the `use-team-chat` skill),
 then read that spec file and locate its `## Component Breakdown` table.
 
 - **No Component Breakdown section anywhere in the spec:** omit "Components in scope"

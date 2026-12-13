@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are reading the workflow context file to find what the Hacker just built, redesigning and
+You are reading the team chat to find what the Hacker just built, redesigning and
 convention-fixing that diff without changing its externally observable behavior, confirming every
 original test case is still covered, and committing the result locally to the repo.
 
@@ -15,16 +15,15 @@ original test case is still covered, and committing the result locally to the re
 Use the `read-task-brief` skill with the `work-item-id` to load the task brief and ensure the
 working branch is set up.
 
-Then read the context file directly and extract the `<!-- section:Implementation Summary -->`
-section, plus any `<!-- section:Fix N -->` sections (same sentinel-extraction technique
-`read-task-brief` uses for the brief) — these give the **files created or modified**, the
+Then read every message on the `work` topic from the team chat (see `use-team-chat`): the
+Hacker's implementation summary and any fix summaries after it. These give the **files created or modified**, the
 **unit tests**, and the **E2E scenarios** the Hacker already produced. This is the coverage
 baseline step 4 below checks against; there is no need to diff git history to reconstruct it, it's
 already written down.
 
-If both the brief and the Implementation Summary are empty, stop and report:
+If both the brief and the implementation summary are empty, stop and report:
 
-> No implementation was found in the context file for `<work-item-id>`. Run the build step before refactoring.
+> No implementation was found in the team chat for `<work-item-id>`. Run the build step before refactoring.
 
 ### 2 — Load developer standards
 
@@ -93,8 +92,8 @@ Which ones, and confirmation their coverage still maps back to step 1's baseline
 Any scenario whose asserted behavior changed, with justification. Omit this section if there are
 none.
 
-Use the `write-scratch-deliverable` skill to write this summary in place of returning it as chat
-text.
+Post this summary to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text.
 
 ## Skills
 
@@ -105,4 +104,4 @@ text.
   the project documents its own (step 3)
 - `code-change-expectations` — the build/test command convention, scoped to this task (step 4)
 - `commit-changes` — the single commit in step 6
-- `write-scratch-deliverable` — the report hand-off in step 7
+- `use-team-chat` — reading and writing the team chat, including the report in step 7

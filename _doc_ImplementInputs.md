@@ -69,8 +69,8 @@ queries a tracker or online document to find one.
   work item IDs. `read-dev-spec-section` then uses the whole spec as the task context.
 - `status: needs_input` asks the Researcher's own question.
 
-Questions use the `ask_user` descriptor. The answer comes back through
-`.pending/<id>__User__user-input.md` into a `User` chat entry (see `_doc_ChatStyleContextFile.md`).
+Questions use the `ask_user` descriptor. The answer comes back as
+the user's answer, written by the top-level agent as a `User` chat entry (see `_doc_ChatStyleContextFile.md`).
 An approval word approves; anything else, including any answer to a `needs_input` question, is
 added as a `User` spec-feedback entry, and the
 Researcher runs again.
@@ -80,7 +80,7 @@ Researcher runs again.
 `tracked_work_item: false`, and `work_item_id` is a natural slug that names the context file, the
 branch (`dev/<alias>/<slug>`, based on the default branch), and the PR. Running `/implement`
 again with the same request, or with the slug itself, resumes the existing run instead of
-starting a new one. Work-item operations are skipped (`use-context-file`, `run-hook-instructions`,
+starting a new one. Work-item operations are skipped (`use-team-chat`, `run-hook-instructions`,
 `create-pr`).
 
 ## Tools
