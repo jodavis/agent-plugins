@@ -588,3 +588,77 @@ def test_chat_property_cli_get_set_and_exit_codes(ctx):
     assert (got.returncode, got.stdout.strip()) == (0, "done")
     assert missing.returncode == 1
     assert bad.returncode == 2
+
+
+# --- gaps: list properties, troubleshooter, refusals --------------------------
+
+LIST_HEAD = HEAD.replace("state: building\n", "workers:\n- a|1|developer|fixing|0\n- b|2|reviewer|reviewing|1\nstate: building\n")
+
+
+def test_team_chat_get_property_list_value_prints_one_item_per_line(ctx):
+    ctx.write_text(LIST_HEAD, encoding="utf-8")
+
+    assert get_property(ctx, "workers") == "a|1|developer|fixing|0\nb|2|reviewer|reviewing|1"
+    assert get_property(ctx, "state") == "building"
+
+
+def test_team_chat_set_property_over_list_value_replaces_all_its_items(ctx):
+    ctx.write_text(LIST_HEAD, encoding="utf-8")
+
+    set_property(ctx, "workers", "none")
+
+    assert get_property(ctx, "workers") == "none"
+    assert get_property(ctx, "state") == "building"
+    assert "- a|1" not in ctx.read_text() and "- b|2" not in ctx.read_text()
+
+
+def test_team_chat_set_project_configuration_is_refused_and_leaves_file_unchanged(ctx):
+    before = ctx.read_text()
+
+    with pytest.raises(ContextFileError):
+        set_property(ctx, "project-configuration", "{}")
+
+    assert ctx.read_text() == before
+
+
+def test_chat_property_cli_set_project_configuration_exits_2(ctx):
+    r = run("chat_property.py", "--context-file", str(ctx), "set", "project-configuration", "{}")
+
+    assert r.returncode == 2 and r.stderr
+
+
+@pytest.mark.parametrize("args", [["get", "state"], ["set", "state", "done"]])
+def test_chat_property_cli_missing_file_exits_2(tmp_path, args):
+    r = run("chat_property.py", "--context-file", str(tmp_path / "missing.md"), *args)
+
+    assert r.returncode == 2 and r.stderr
+
+
+def test_team_chat_troubleshooter_identity_can_post_and_ask(ctx):
+    write_entry(ctx, "Troubleshooter-a1b2c3", "last-failure", "state was corrupt")
+    ask_question(ctx, "Troubleshooter-a1b2c3", "Reset to implementing?")
+
+    posted, asked = entries(ctx)
+    assert (posted.name, posted.writer) == ("Troubleshooter", "Troubleshooter-a1b2c3")
+    assert (asked.name, asked.tag) == ("Troubleshooter", "question")
+    assert "Reset to implementing?" in get_open_question(ctx).text
+
+
+def test_chat_ask_cli_troubleshooter_question_is_found_by_chat_question(ctx):
+    asked = run("chat_ask.py", "--context-file", str(ctx), "--identity", "Troubleshooter-a1b2c3",
+                stdin="Reset to implementing?")
+    found = run("chat_question.py", "--context-file", str(ctx))
+
+    assert asked.returncode == 0
+    assert found.returncode == 0
+    assert json.loads(found.stdout)["asked_by"].startswith("Troubleshooter")
+
+
+@pytest.mark.parametrize("identity", ["Bogus-1", "Dev eloper", ""])
+def test_chat_ask_cli_bad_identity_exits_2_and_leaves_file_unchanged(ctx, identity):
+    before = ctx.read_text()
+
+    r = run("chat_ask.py", "--context-file", str(ctx), "--identity", identity, stdin="Which one?")
+
+    assert r.returncode == 2 and r.stderr
+    assert ctx.read_text() == before
