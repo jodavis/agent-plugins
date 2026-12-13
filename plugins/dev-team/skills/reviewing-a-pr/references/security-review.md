@@ -26,7 +26,7 @@ often doesn't show enough surrounding code to judge a security concern correctly
 
 Use the finding schema from your own role instructions (severity/confidence/location/evidence/
 impact/recommendation). A real exploitable risk or exposure is `blocker` or `high` severity; a
-defense-in-depth gap or something worth mentioning but not currently exploitable is `medium` or
-lower. Your one summary line is either `No security concerns found.` or a one-sentence
+defense-in-depth gap worth fixing in this PR but not currently exploitable is `medium`; an
+optional hardening idea is `low` or `informational`. Your one summary line is either `No security concerns found.` or a one-sentence
 characterization of the overall risk picture. Do not add anything else — no preamble, no
 restating the diff.

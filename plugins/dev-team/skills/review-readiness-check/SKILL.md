@@ -46,7 +46,8 @@ For each thread where `isResolved` is `false`, note:
 Review each unresolved thread and determine the outcome. Do not create a pending review yet — collect all findings first.
 
 - **Addressed satisfactorily:** the problem no longer exists in the code. Mark for resolution.
-- **Developer disagreed (posted rationale):** read the rationale.
+- **Developer declined or disagreed (posted a justification):** read it. A `[Low]` comment
+  is optional, so a reasonable justification for not taking it is enough to accept.
   - **Accept:** mark for resolution with a reply acknowledging it.
   - **Reject:** note a follow-up reply restating the requirement. Leave unresolved.
 - **Partially addressed:** note a follow-up comment explaining what still needs to be done. Leave unresolved.
@@ -63,7 +64,8 @@ Use the `work-with-pr` skill to:
 1. Create a pending review
 2. For each thread marked for resolution in step 6: resolve it (and add any reply noted)
 3. For each thread with a follow-up reply noted in step 6: add the reply, leave unresolved
-4. For each Priority 1–4 issue found in step 7: add an inline comment
+4. For each Priority 1–4 issue found in step 7: add a comment that begins with its severity tag
+   (`[Blocker]`, `[High]`, `[Medium]` or `[Low]`), as `reviewing-a-pr` step 9 does
 5. Submit the pending review with an overall summary using `event: COMMENT`
 
 Posting this review to the live PR is the expected, required completion of this skill. It is

@@ -26,7 +26,7 @@ for context.
 
 Use the finding schema from your own role instructions (severity/confidence/location/evidence/
 impact/recommendation). A missed exit criterion or a documented design the diff contradicts is
-`blocker` or `high` severity; scope creep or a minor documentation gap worth mentioning but not
-blocking on is `medium` or lower. Your one summary line is either
+`blocker` or `high` severity; scope creep or a minor documentation gap worth fixing in this PR
+is `medium`; an optional suggestion is `low` or `informational`. Your one summary line is either
 `All exit criteria met; no goal-fit concerns found.` or a one-sentence characterization. Do not
 add anything else — no preamble, no restating the diff.

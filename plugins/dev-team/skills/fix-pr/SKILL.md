@@ -47,7 +47,11 @@ Address issues one at a time. For each issue:
 
 - **Build error:** locate the root cause in the source or test files. Do not patch over symptoms.
 - **Test failure:** confirm whether the test itself is correct before touching production code. If the test is wrong, fix the test and explain why in the report. If the test is right, write a failing unit test that isolates the defect, then fix the code.
-- **Code review comment:** read the comment and understand the intent.
+- **Code review comment:** read the comment and understand the intent. Its severity tag
+  (`[Blocker]`, `[High]`, `[Medium]`, `[Low]`) is at the start.
+  - **`[Low]` comments are optional.** Decide whether the fix is worth taking in this PR. If it
+    is, treat it as **Agree**. If it isn't, reply to the thread with your justification (why
+    the change isn't worth making here) and don't apply it.
   - **Agree:** apply the change.
   - **Disagree:** post your rationale as a reply to the PR review thread using `work-with-pr`. Do not apply the change. The Reviewer will evaluate your rationale during the readiness check.
   - In either case, always post a reply to the review thread explaining what was done or why nothing was done. Do not resolve the thread — that is the Reviewer's responsibility.
