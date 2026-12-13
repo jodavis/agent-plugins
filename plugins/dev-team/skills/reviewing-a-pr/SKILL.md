@@ -120,10 +120,13 @@ Post one GitHub review made of individual comments, one comment per finding, so 
 picks each one up as its own review thread. Use the `work-with-pr` skill to:
 
 1. Create a pending review.
-2. Add one comment for every finding from step 8 with severity `blocker`, `high` or `medium`,
-   whatever its confidence. Start the comment with its severity and confidence (e.g.
-   `**High** (confidence: medium)`), then give the evidence, impact, and recommendation, not just
-   the one-line description. If the confidence is `low`, say the finding needs verification.
+2. Add one comment for every finding from step 8 with severity `blocker`, `high`, `medium` or
+   `low`, whatever its confidence. Begin the comment with its severity tag — `[Blocker]`,
+   `[High]`, `[Medium]` or `[Low]` — followed by its confidence (e.g.
+   `[Medium] (confidence: high)`), then give the evidence, impact, and recommendation, not just
+   the one-line description. If the confidence is `low`, say the finding needs verification. A
+   `[Low]` comment is optional to fix: say so in the comment, so the Developer knows it may
+   decline it with a justification.
    Anchor the comment:
    - on the changed line the finding is about (a line in the PR's diff, on the new side);
    - if the finding is about a file but no single changed line, as a file comment on that file;
@@ -132,7 +135,7 @@ picks each one up as its own review thread. Use the `work-with-pr` skill to:
    Never fold one of these findings into the summary instead of giving it a comment.
 3. Submit the pending review as a comment-only review (`event: COMMENT`: you cannot approve or
    request changes on a PR opened from your own account). Its overall summary gives the
-   `low`/`informational` findings (grouped by severity, as optional suggestions), and which
+   `informational` findings (as notes, not comments), and which
    focuses from step 6 were checked vs. skipped, with the one-line reason for each skip. Don't
    repeat the commented findings there; a one-line count is enough.
 
@@ -150,8 +153,9 @@ block or trailing text:
 
 {"status": "approved|changes_requested", "pr_url": "https://github.com/..."}
 
-Use `"changes_requested"` if step 9 posted any finding comment (any `blocker`, `high` or
-`medium` finding), so the Developer works through those threads; `"approved"` otherwise. Always include the PR URL.
+Use `"changes_requested"` if step 9 posted any finding comment (any `blocker`, `high`,
+`medium` or `low` finding), so the Developer works through those threads; `"approved"`
+otherwise. Always include the PR URL.
 
 Use the `write-scratch-deliverable` skill to write the summary and JSON object together in place
 of returning them as chat text.
