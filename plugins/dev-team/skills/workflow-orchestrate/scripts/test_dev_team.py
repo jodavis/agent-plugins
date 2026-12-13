@@ -133,66 +133,26 @@ class TestComputeContextPath:
 
 
 # ---------------------------------------------------------------------------
-# _replace_or_append_section — deterministic sentinel-replace-or-append
-# ---------------------------------------------------------------------------
-
-class TestReplaceOrAppendSection:
-    def test_sentinel_absent_appends_after_last_line(self):
-        from dev_team import _replace_or_append_section
-        context_text = "---\nstate: researching\n---\n\nSome preamble.\n"
-        result = _replace_or_append_section(context_text, "Researcher Brief", "The brief text.")
-        assert result == (
-            "---\nstate: researching\n---\n\nSome preamble.\n\n"
-            "<!-- section:Researcher Brief -->\n\nThe brief text.\n\n"
-        )
-
-    def test_sentinel_present_replaces_content_up_to_next_sentinel(self):
-        from dev_team import _replace_or_append_section
-        context_text = (
-            "---\nstate: reviewing\n---\n\n"
-            "<!-- section:Researcher Brief -->\n\nOld brief.\n\n"
-            "<!-- section:Review Notes -->\n\nOld notes.\n"
-        )
-        result = _replace_or_append_section(context_text, "Researcher Brief", "New brief.")
-        assert result == (
-            "---\nstate: reviewing\n---\n\n"
-            "<!-- section:Researcher Brief -->\n\nNew brief.\n\n"
-            "<!-- section:Review Notes -->\n\nOld notes.\n"
-        )
-
-    def test_sentinel_present_as_last_section_replaces_to_end_of_file(self):
-        from dev_team import _replace_or_append_section
-        context_text = "---\nstate: reviewing\n---\n\n<!-- section:Review Notes -->\n\nOld notes.\n"
-        result = _replace_or_append_section(context_text, "Review Notes", "New notes.")
-        assert result == "---\nstate: reviewing\n---\n\n<!-- section:Review Notes -->\n\nNew notes.\n\n"
-
-    def test_content_is_stripped_of_surrounding_whitespace(self):
-        from dev_team import _replace_or_append_section
-        result = _replace_or_append_section("", "Fix 1", "\n\n  Fixed the bug.  \n\n")
-        assert result == "<!-- section:Fix 1 -->\n\nFixed the bug.\n\n"
-
-
-# ---------------------------------------------------------------------------
 # merge_pending_deliverables — scratch-file merge preprocessing step (issue #191)
 # ---------------------------------------------------------------------------
 
 class TestMergePendingDeliverables:
     def test_user_input_scratch_file_for_slug_run_lands_in_user_input_field(self, tmp_path):
         """The orchestration loop answers an ask_user question by writing
-        <id>__User_Input.md; ResearchStep reads it back as ctx.user_input."""
+        <id>__User__user-input.md; ResearchStep reads it back as ctx.user_input."""
         from dev_team import PipelineContext, merge_pending_deliverables
         context_path = tmp_path / "add-csv-export.md"
         PipelineContext(work_item_id="add-csv-export", spec_approval="pending").save(context_path)
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        (pending_dir / "add-csv-export__User_Input.md").write_text("Rename the flag.\nThanks.\n")
+        (pending_dir / "add-csv-export__User__user-input.md").write_text("Rename the flag.\nThanks.\n")
 
         merge_pending_deliverables(context_path, "add-csv-export")
 
         loaded = PipelineContext.load(context_path)
         assert loaded.user_input == "Rename the flag.\nThanks."
         assert loaded.spec_approval == "pending"
-        assert not (pending_dir / "add-csv-export__User_Input.md").exists()
+        assert not (pending_dir / "add-csv-export__User__user-input.md").exists()
 
     def test_no_pending_directory_is_a_silent_no_op(self, tmp_path):
         from dev_team import merge_pending_deliverables
@@ -222,26 +182,46 @@ class TestMergePendingDeliverables:
         context_path.write_text("---\nstate: researching\n---\n")
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        scratch_path = pending_dir / "ADR-999__Researcher_Brief.md"
+        scratch_path = pending_dir / "ADR-999__Planner__brief.md"
         scratch_path.write_text("The researched brief.")
 
         merge_pending_deliverables(context_path, "ADR-999")
 
-        assert "<!-- section:Researcher Brief -->" in context_path.read_text()
-        assert "The researched brief." in context_path.read_text()
+        text = context_path.read_text()
+        assert "## Planner (" in text
+        assert "> The researched brief." in text
         assert not scratch_path.exists()
 
-    def test_section_name_underscore_to_space_reconstruction(self, tmp_path):
+    def test_merge_pending_deliverables_underscore_in_member_name_becomes_space(self, tmp_path):
         from dev_team import merge_pending_deliverables
         context_path = tmp_path / "ADR-999.md"
         context_path.write_text("---\nstate: researching\n---\n")
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        (pending_dir / "ADR-999__Post-Handoff_Fix_3.md").write_text("Fixed the review comment.")
+        (pending_dir / "ADR-999__Script_Runner__validate-result.md").write_text("Build ok.")
 
         merge_pending_deliverables(context_path, "ADR-999")
 
-        assert "<!-- section:Post-Handoff Fix 3 -->" in context_path.read_text()
+        assert "## Script Runner (" in context_path.read_text()
+
+    @pytest.mark.parametrize("name", [
+        "ADR-999__Intruder__work.md",
+        "ADR-999__Hacker__no-such-tag.md",
+        "ADR-999__Bad(Name).md",
+    ])
+    def test_merge_pending_deliverables_unknown_member_or_tag_is_rejected_not_merged(self, tmp_path, name):
+        from dev_team import merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        context_path.write_text("---\nstate: x\n---\n")
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / name).write_text("sneaky")
+
+        merge_pending_deliverables(context_path, "ADR-999")
+
+        assert "sneaky" not in context_path.read_text()
+        assert not (pending_dir / name).exists()
+        assert (pending_dir / (name + ".rejected")).exists()
 
     def test_multiple_matching_scratch_files_are_all_merged_and_deleted(self, tmp_path):
         from dev_team import merge_pending_deliverables
@@ -249,16 +229,16 @@ class TestMergePendingDeliverables:
         context_path.write_text("---\nstate: reviewing\n---\n")
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        brief_path = pending_dir / "ADR-999__Researcher_Brief.md"
-        notes_path = pending_dir / "ADR-999__Review_Notes.md"
+        brief_path = pending_dir / "ADR-999__Planner__brief.md"
+        notes_path = pending_dir / "ADR-999__Reviewer__review-notes.md"
         brief_path.write_text("The brief.")
         notes_path.write_text("The notes.")
 
         merge_pending_deliverables(context_path, "ADR-999")
 
         final_text = context_path.read_text()
-        assert "<!-- section:Researcher Brief -->" in final_text
-        assert "<!-- section:Review Notes -->" in final_text
+        assert "## Planner (" in final_text
+        assert "## Reviewer (" in final_text
         assert not brief_path.exists()
         assert not notes_path.exists()
 
@@ -267,12 +247,42 @@ class TestMergePendingDeliverables:
         context_path = tmp_path / "ADR-999.md"
         pending_dir = tmp_path / ".pending"
         pending_dir.mkdir()
-        (pending_dir / "ADR-999__Researcher_Brief.md").write_text("The brief.")
+        (pending_dir / "ADR-999__Planner__brief.md").write_text("The brief.")
 
         merge_pending_deliverables(context_path, "ADR-999")
 
         assert context_path.exists()
-        assert "<!-- section:Researcher Brief -->" in context_path.read_text()
+        assert "> The brief." in context_path.read_text()
+
+    def test_entries_are_appended_never_overwritten_for_same_member(self, tmp_path):
+        from context_chat import parse_entries
+        from dev_team import merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        context_path.write_text("---\nstate: researching\n---\n")
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / "ADR-999__Researcher__spec-research.md").write_text("first")
+        merge_pending_deliverables(context_path, "ADR-999")
+        (pending_dir / "ADR-999__Researcher__spec-research.md").write_text("second\n\n```\n## x\n```")
+        merge_pending_deliverables(context_path, "ADR-999")
+
+        entries = parse_entries(context_path.read_text())
+        assert [e.text for e in entries] == ["first", "second\n\n```\n## x\n```"]
+        assert all(e.name == "Researcher" and e.tag == "spec-research" for e in entries)
+        assert entries[0].id != entries[1].id
+        assert "+" in entries[0].timestamp or "-" in entries[0].timestamp[10:]
+
+    def test_tagged_scratch_file_with_spaced_member_name(self, tmp_path):
+        from context_chat import parse_entries
+        from dev_team import merge_pending_deliverables
+        context_path = tmp_path / "ADR-999.md"
+        context_path.write_text("---\nstate: x\n---\n")
+        pending_dir = tmp_path / ".pending"
+        pending_dir.mkdir()
+        (pending_dir / "ADR-999__Script_Runner__validate-result.md").write_text('{"status": "success"}')
+        merge_pending_deliverables(context_path, "ADR-999")
+        entry = parse_entries(context_path.read_text())[0]
+        assert (entry.name, entry.tag) == ("Script Runner", "validate-result")
 
 
 # ---------------------------------------------------------------------------
@@ -539,9 +549,7 @@ class TestProjectConfiguration:
         path = tmp_path / "ctx.md"
         ctx.save(path)
         text = path.read_text(encoding="utf-8")
-        assert text.index("<!-- section:Project Configuration -->") < text.index(
-            "<!-- section:Workspace Setup -->"
-        )
+        assert text.index("<!-- section:Project Configuration -->") < text.index("## Planner (")
 
     def test_omitted_from_file_when_empty(self, tmp_path):
         from dev_team import PipelineContext
@@ -1527,12 +1535,14 @@ class TestCreatePrStep:
         assert trigger == "pr_created"
 
     def test_handle_results_extracts_pr_url_from_section(self, tmp_path):
-        """Normal dispatch: agent writes PR URL section; handle_results extracts it."""
+        """Normal dispatch: agent writes the pr-url entry; handle_results extracts it."""
+        from context_chat import format_entry
         from dev_team import CreatePrStep
         ctx, context_path = self._make_ctx(tmp_path)
         # Simulate agent writing the PR URL section as JSON (standardized format)
         text = context_path.read_text(encoding="utf-8")
-        text += '\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/42"}\n'
+        text += "\n" + format_entry("Hacker", "2026-01-01T00:00:00+00:00", "pr-url-abc123",
+                                 '{"pr_url": "https://github.com/org/repo/pull/42"}')
         context_path.write_text(text, encoding="utf-8")
 
         step = CreatePrStep(ctx, context_path)
@@ -1545,13 +1555,15 @@ class TestCreatePrStep:
         URL" section must not re-dispatch create-pr-from-context a second time, even
         though ctx.pr_url itself is still unset at that point (handle_results() is the
         only thing that ever sets it, and it hasn't run yet on this re-entry)."""
+        from context_chat import format_entry
         from dev_team import CreatePrStep
         ctx, context_path = self._make_ctx(tmp_path, work_summaries=["# Summary"])
         # Simulate merge_pending_deliverables() having already merged the agent's
         # scratch "PR URL" deliverable onto disk before this invocation, exactly as
         # happens on the orchestration-loop re-entry after create-pr-from-context runs.
         text = context_path.read_text(encoding="utf-8")
-        text += '\n<!-- section:PR URL -->\n\n{"pr_url": "https://github.com/org/repo/pull/42"}\n'
+        text += "\n" + format_entry("Hacker", "2026-01-01T00:00:00+00:00", "pr-url-abc123",
+                                 '{"pr_url": "https://github.com/org/repo/pull/42"}')
         context_path.write_text(text, encoding="utf-8")
 
         step = CreatePrStep(ctx, context_path)
@@ -1576,7 +1588,7 @@ class TestCreatePrStep:
         step = CreatePrStep(ctx, context_path)
         actions = step.get_actions()
         assert actions[0]["action"] == "spawn_agent"
-        assert actions[0]["write_section"] == "PR URL"
+        assert actions[0]["write_section"] == "Hacker__pr-url"
         assert "context_file" in actions[0]
 
 
@@ -1603,10 +1615,10 @@ class TestRefactorStep:
         assert actions[0]["action"] == "spawn_agent"
         assert actions[0]["agent"] == "dev-team:developer"
         assert actions[0]["skill"] == "refactor-task"
-        assert actions[0]["write_section"] == "Refactor Summary"
-        assert actions[0]["read_sections"] == ["Researcher Brief", "Implementation Summary"]
+        assert actions[0]["write_section"] == "Developer__refactor-summary"
+        assert actions[0]["read_sections"] == ["brief", "work"]
 
-    def test_get_actions_includes_fix_sections_in_read_sections(self, tmp_path):
+    def test_refactor_step_get_actions_reads_work_tag_once_despite_fix_entries(self, tmp_path):
         from dev_team import RefactorStep
         ctx, context_path = self._make_ctx(
             tmp_path, work_summaries=["# Summary", "# Fix 1"],
@@ -1615,9 +1627,7 @@ class TestRefactorStep:
 
         actions = step.get_actions()
 
-        assert actions[0]["read_sections"] == [
-            "Researcher Brief", "Implementation Summary", "Fix 1",
-        ]
+        assert actions[0]["read_sections"] == ["brief", "work"]
 
     def test_get_actions_returns_empty_once_refactor_summary_present(self, tmp_path):
         from dev_team import RefactorStep
@@ -1705,7 +1715,7 @@ class TestPlanStep:
         assert len(actions) == 1
         assert actions[0]["agent"] == "dev-team:planner"
         assert actions[0]["skill"] == "plan-task"
-        assert actions[0]["write_section"] == "Researcher Brief"
+        assert actions[0]["write_section"] == "Planner__brief"
 
     def test_get_actions_returns_empty_when_brief_already_set(self, tmp_path):
         from dev_team import PlanStep
@@ -1758,7 +1768,7 @@ class TestResearchStep:
         assert actions[0]["agent"] == "dev-team:researcher"
         assert actions[0]["skill"] == "research-spec"
         assert actions[0]["args"] == "ADR-TEST"
-        assert actions[0]["write_section"] == "Spec Research"
+        assert actions[0]["write_section"] == "Researcher__spec-research"
 
     @pytest.mark.parametrize("status,spec_source", [
         ("located", "repo"), ("located", "confluence"), ("located", "google-docs"),
@@ -1976,7 +1986,7 @@ class TestPrepareWorkspaceStep:
         assert len(actions) == 1
         assert actions[0]["agent"] == "dev-team:planner"
         assert actions[0]["skill"] == "prepare-workspace"
-        assert actions[0]["write_section"] == "Workspace Setup"
+        assert actions[0]["write_section"] == "Planner__workspace-setup"
 
     def test_prepare_workspace_step_ready_returns_workspace_ready(self, tmp_path):
         sut, ctx = self.make_sut(tmp_path, workspace_setup="Branch ready.", consecutive_failures=1)
@@ -2588,3 +2598,19 @@ class TestWorkflowAssetReadinessCheckRouting:
             if "done" in triggers.values()
         ]
         assert sources_reaching_done == ["readiness_check"]
+
+
+class TestStepDescriptorsUseKnownTags:
+    def test_step_descriptors_write_and_read_sections_use_registered_tags(self):
+        import re
+        from context_chat import MEMBERS, TAGS
+        source = (SCRIPTS_DIR / "dev_team.py").read_text(encoding="utf-8")
+        write_sections = re.findall(r'"write_section": "([\w ]+?)__([\w-]+)"', source)
+        assert write_sections
+        for member, tag in write_sections:
+            assert member.replace("_", " ") in MEMBERS and tag in TAGS
+        read_tags = re.findall(r'read_sections(?:\.append\(|\s*=\s*\[|":\s*\[)([^)\]]*)', source)
+        assert read_tags
+        for literal in read_tags:
+            for tag in re.findall(r'"([\w-]+)"', literal):
+                assert tag in TAGS

@@ -13,8 +13,7 @@ context file. Don't search for a spec or query a tracker here; use what research
 
 - `<work-item-id>`
 
-This skill runs under `workflow-worker`, so `<context-file>` and `<write-section>` (`Workspace
-Setup`) are already in scope for the final step.
+This skill runs under `workflow-worker`, so `<context-file>` and `<write-section>` (`Planner__workspace-setup`) are already in scope for the final step.
 
 ## Steps
 

@@ -11,8 +11,10 @@ description: Only use when instructed.
 
 ## Context file structure
 
-The context file is a Markdown file with YAML frontmatter followed by `<!-- section:<name> -->` blocks
-that hold agent output. Frontmatter fields relevant to troubleshooting:
+The context file is a Markdown file with YAML frontmatter, a `Project Configuration` section, and then a
+chat-style discussion: entries headed `## <Member> (<DateTime>) - <tag>-<id>` whose content is block-quoted.
+An entry followed by `<!-- consumed -->` was already acted on by the step machine. Read the latest entry
+with the relevant tag (e.g. `review-notes-`, `work-`) where this skill says "section". Frontmatter fields relevant to troubleshooting:
 
 | Field | Description |
 |---|---|

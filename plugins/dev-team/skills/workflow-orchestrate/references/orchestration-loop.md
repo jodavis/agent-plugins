@@ -261,15 +261,17 @@ detail: the raw `descriptors` JSON, what shape you expected, and why it didn't m
 ## Answering an `ask_user` question
 
 The resumption message is the human's raw answer. Hand it to the step machine through the same
-pending-deliverable mechanism workers use. `dev_team.py` merges it into the context file's `User
-Input` section on its next run, and the step that asked reads it there:
+pending-deliverable mechanism workers use. `dev_team.py` appends it to the context file as a `User`
+chat entry (tagged `user-input`) on its next run, and the step that asked reads it there. (The
+`--write-section` value you pass workers is the team-member name plus step marker, e.g.
+`Researcher__spec-research`; it becomes the scratch file name and the entry header.)
 
 ```bash
 python3 -c "
 from pathlib import Path; import sys
 pending = Path('<context_file>').parent / '.pending'
 pending.mkdir(parents=True, exist_ok=True)
-(pending / '<work-item-id>__User_Input.md').write_text(sys.stdin.read().strip() + '\n', encoding='utf-8')
+(pending / '<work-item-id>__User__user-input.md').write_text(sys.stdin.read().strip() + '\n', encoding='utf-8')
 " <<'ANSWER_HEREDOC'
 <user_answer>
 ANSWER_HEREDOC

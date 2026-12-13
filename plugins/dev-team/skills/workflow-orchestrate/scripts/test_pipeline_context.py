@@ -1,13 +1,13 @@
 """Tests for pipeline_context.py — the PipelineContext dataclass and its
-save()/load() persistence to/from a markdown file with YAML-ish frontmatter
-plus named '<!-- section:Name -->' body sections.
+save()/load() persistence to/from a markdown file with YAML-ish frontmatter, a
+'<!-- section:Project Configuration -->' block, and chat-style discussion entries.
 
 Covers:
 - Known frontmatter field defaults and save/load round-trips
 - extra_frontmatter preservation for unrecognized frontmatter keys
-- Known body sections, written only when non-empty and read back by load()
-- The new 'Project Configuration' section (first section, before Workspace Setup)
-- Logs section write-only behavior
+- Per-step fields saved as chat entries and read back by load()
+- The Project Configuration block (right after the frontmatter, before the discussion)
+- Log paths reported as Script Runner entries
 - started/last_updated parse-failure fallback
 - _parse_frontmatter / _parse_sections standalone helper behaviors
 """
@@ -380,9 +380,22 @@ class TestPipelineContextLogsSection:
 
         # Assert
         text = path.read_text(encoding="utf-8")
-        assert "<!-- section:Logs -->" in text
-        assert "- Build: logs/build.txt" in text
-        assert "- Tests: logs/test.txt" in text
+        assert "## Script Runner (" in text
+        assert "> Build log: logs/build.txt" in text
+        assert "> Test log: logs/test.txt" in text
+
+    def test_log_entry_is_not_repeated_on_later_saves(self, tmp_path):
+        from pipeline_context import PipelineContext
+        ctx = self.make_sut(build_log="logs/build.txt")
+        path = tmp_path / "ctx.md"
+        ctx.save(path)
+        loaded = PipelineContext.load(path)
+        loaded.save(path)
+        loaded.test_log = "logs/test.txt"
+        loaded.save(path)
+        text = path.read_text(encoding="utf-8")
+        assert text.count("> Build log: logs/build.txt") == 1
+        assert text.count("> Test log: logs/test.txt") == 1
 
 
 # ---------------------------------------------------------------------------
@@ -436,4 +449,103 @@ class TestPipelineContextProjectConfigurationOrdering:
 
         # Assert
         text = path.read_text(encoding="utf-8")
-        assert text.index("<!-- section:Project Configuration -->") < text.index("<!-- section:Workspace Setup -->")
+        assert text.index("<!-- section:Project Configuration -->") < text.index("## Planner (")
+        assert text.index("---\n\n") < text.index("<!-- section:Project Configuration -->")
+
+
+# ---------------------------------------------------------------------------
+# Chat-style entries
+# ---------------------------------------------------------------------------
+
+class TestPipelineContextChatEntries:
+    def test_save_then_load_roundtrips_fields_through_chat_entries(self, tmp_path):
+        from pipeline_context import PipelineContext
+        ctx = PipelineContext(
+            work_item_id="ADR-TEST", invocation_prompt="do it\n\n## heading\n```\ncode\n```",
+            brief="the brief", work_summaries=["first", "second"], spec_feedback="### Feedback round 1\n\nx",
+        )
+        path = tmp_path / "ctx.md"
+        ctx.save(path)
+        loaded = PipelineContext.load(path)
+        assert loaded.invocation_prompt == "do it\n\n## heading\n```\ncode\n```"
+        assert loaded.brief == "the brief"
+        assert loaded.work_summaries == ["first", "second"]
+        assert loaded.spec_feedback == "### Feedback round 1\n\nx"
+        text = path.read_text(encoding="utf-8")
+        assert "## User (" in text and "## Planner (" in text and "## Hacker (" in text and "## Developer (" in text
+
+    def test_save_writes_invocation_as_first_user_entry_after_project_configuration(self, tmp_path):
+        from context_chat import parse_entries
+        from pipeline_context import PipelineContext
+        ctx = PipelineContext(work_item_id="ADR-TEST", invocation_prompt="go", project_configuration="{}")
+        path = tmp_path / "ctx.md"
+        ctx.save(path)
+        text = path.read_text(encoding="utf-8")
+        assert text.index("<!-- section:Project Configuration -->") < text.index("## User (")
+        assert parse_entries(text)[0].name == "User"
+
+    def test_save_after_clearing_field_marks_entry_consumed_and_keeps_history(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", spec_research="{}").save(path)
+        loaded = PipelineContext.load(path)
+        assert loaded.spec_research == "{}"
+        loaded.spec_research = ""
+        loaded.save(path)
+        again = PipelineContext.load(path)
+        assert again.spec_research == ""
+        assert "> {}" in path.read_text(encoding="utf-8")
+        assert "<!-- consumed -->" in path.read_text(encoding="utf-8")
+
+    def test_save_after_replacing_field_appends_new_entry_and_keeps_old_one(self, tmp_path):
+        from context_chat import parse_entries
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", review_notes="old").save(path)
+        loaded = PipelineContext.load(path)
+        loaded.review_notes = "new"
+        loaded.save(path)
+        assert PipelineContext.load(path).review_notes == "new"
+        assert [e.text for e in parse_entries(path.read_text(encoding="utf-8")) if e.tag == "review-notes"] == ["old", "new"]
+
+    def test_load_with_two_unconsumed_entries_for_a_field_uses_the_latest(self, tmp_path):
+        from context_chat import format_entry
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST").save(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n" + format_entry("Reviewer", "2026-01-01T00:00:00+00:00", "review-notes-a", "one"))
+            f.write("\n" + format_entry("Reviewer", "2026-01-01T00:00:01+00:00", "review-notes-b", "two"))
+        assert PipelineContext.load(path).review_notes == "two"
+
+    def test_save_after_appending_work_summary_keeps_earlier_summaries(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", work_summaries=["a"]).save(path)
+        loaded = PipelineContext.load(path)
+        loaded.work_summaries.append("b")
+        loaded.save(path)
+        assert PipelineContext.load(path).work_summaries == ["a", "b"]
+
+    def test_save_after_extending_spec_feedback_appends_one_user_entry_per_round(self, tmp_path):
+        from pipeline_context import PipelineContext
+        path = tmp_path / "ctx.md"
+        PipelineContext(work_item_id="ADR-TEST", spec_feedback="round 1").save(path)
+        loaded = PipelineContext.load(path)
+        loaded.spec_feedback = f"{loaded.spec_feedback}\n\nround 2"
+        loaded.save(path)
+        assert PipelineContext.load(path).spec_feedback == "round 1\n\nround 2"
+        assert path.read_text(encoding="utf-8").count("## User (") == 2
+
+
+def test_pipeline_context_save_trailing_newline_on_unchanged_field_does_not_duplicate_entry(tmp_path):
+    from pipeline_context import PipelineContext
+    path = tmp_path / "ctx.md"
+    PipelineContext(work_item_id="X", brief="the brief").save(path)
+    loaded = PipelineContext.load(path)
+    loaded.brief = "the brief\n"
+
+    loaded.save(path)
+
+    reloaded = PipelineContext.load(path)
+    assert len([e for e in reloaded.entries if e.tag == "brief"]) == 1
