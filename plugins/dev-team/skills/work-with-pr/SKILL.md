@@ -43,10 +43,17 @@ Gather all inline issues before creating the pending review — it does not appe
 mcp__plugin_github_github__pull_request_review_write(method="create", owner=<owner>, repo=<repo>, pullNumber=<number>)
 ```
 
-**2. Add each inline comment** (use source file line numbers, not diff positions):
+**2. Add each comment.** Each one becomes its own review thread. On a line (use source file line
+numbers of a line in the PR's diff, not diff positions):
 ```
 mcp__plugin_github_github__add_comment_to_pending_review(owner=<owner>, repo=<repo>, pullNumber=<number>, path=<file>, line=<line>, side="RIGHT", subjectType="LINE", body=<comment>)
 ```
+On a whole file (a file the PR changes, when no single changed line fits):
+```
+mcp__plugin_github_github__add_comment_to_pending_review(owner=<owner>, repo=<repo>, pullNumber=<number>, path=<file>, subjectType="FILE", body=<comment>)
+```
+If GitHub rejects a line comment because the line is not in the diff, add it as a file comment
+on the same file instead; never drop it.
 
 Draft every inline comment body plus the overall summary body (step 3) together, then apply the
 `message-attribution` skill to that whole batch at once — if it shows the draft to the human for

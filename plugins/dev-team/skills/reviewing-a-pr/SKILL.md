@@ -116,16 +116,25 @@ and step 10 summarizes.
 
 ### 9 — Post the review
 
-Use the `work-with-pr` skill to:
-1. Create a pending review
-2. Add one inline comment per finding from step 8 with severity `blocker` or `high` **and**
-   confidence `medium` or `high`. Include the evidence, impact, and recommendation in the comment
-   text, not just the one-line description. A `blocker`/`high` finding with `low` confidence is
-   not posted inline — include it in the overall summary instead, flagged as needing
-   verification.
-3. Submit the pending review with an overall summary that includes: every finding not posted
-   inline (grouped by severity), and which focuses from step 6 were checked vs. skipped, with the
-   one-line reason for each skip.
+Post one GitHub review made of individual comments, one comment per finding, so the Developer
+picks each one up as its own review thread. Use the `work-with-pr` skill to:
+
+1. Create a pending review.
+2. Add one comment for every finding from step 8 with severity `blocker`, `high` or `medium`,
+   whatever its confidence. Start the comment with its severity and confidence (e.g.
+   `**High** (confidence: medium)`), then give the evidence, impact, and recommendation, not just
+   the one-line description. If the confidence is `low`, say the finding needs verification.
+   Anchor the comment:
+   - on the changed line the finding is about (a line in the PR's diff, on the new side);
+   - if the finding is about a file but no single changed line, as a file comment on that file;
+   - if it names no file in the diff, as a file comment on the changed file closest to it, saying
+     where the problem actually is.
+   Never fold one of these findings into the summary instead of giving it a comment.
+3. Submit the pending review as a comment-only review (`event: COMMENT`: you cannot approve or
+   request changes on a PR opened from your own account). Its overall summary gives the
+   `low`/`informational` findings (grouped by severity, as optional suggestions), and which
+   focuses from step 6 were checked vs. skipped, with the one-line reason for each skip. Don't
+   repeat the commented findings there; a one-line count is enough.
 
 Posting this review to the live PR is the expected, required completion of this skill — your job
 is to review code and report the results as a real GitHub code review, not a private summary. Do
@@ -141,8 +150,8 @@ block or trailing text:
 
 {"status": "approved|changes_requested", "pr_url": "https://github.com/..."}
 
-Use `"approved"` if no finding has severity `blocker` or `high` with confidence `medium` or
-`high`; `"changes_requested"` otherwise. Always include the PR URL.
+Use `"changes_requested"` if step 9 posted any finding comment (any `blocker`, `high` or
+`medium` finding), so the Developer works through those threads; `"approved"` otherwise. Always include the PR URL.
 
 Use the `write-scratch-deliverable` skill to write the summary and JSON object together in place
 of returning them as chat text.

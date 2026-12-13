@@ -52,8 +52,9 @@ by the change.
 
 ## Review priorities
 
-Evaluate code changes in this priority order. Post inline comments for substantive issues.
-Note style issues but do not block approval on style alone.
+Evaluate code changes in this priority order. Post each substantive issue as its own review
+comment (see `reviewing-a-pr` step 9). Note style issues as optional suggestions; do not request
+changes on style alone.
 
 1. **Requirements** — every exit criterion from the task brief is met
 2. **Correctness and fault tolerance** — exception paths handled; no silent failures;
