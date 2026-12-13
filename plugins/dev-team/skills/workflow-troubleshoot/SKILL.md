@@ -6,20 +6,19 @@ description: Only use when instructed.
 
 ## Arguments
 
-- `--context-file` — absolute path to the workflow context file
+- `--context-file` — the team chat's location
 - `--problem` — the trigger name or failure description passed by the orchestrator
 
-## Context file structure
+## The team chat
 
-The context file is a Markdown file with YAML frontmatter, a `Project Configuration` section, and then a
-chat-style discussion: entries headed `## <Member> (<DateTime>) - <tag>-<id>` whose content is block-quoted.
-An entry whose `<!-- read: ... -->` line lists `step-machine` was already acted on by the step machine. Read the discussion with the `use-context-file` read script (never open the file to read it), then take the latest entry
-with the relevant tag (e.g. `review-notes-`, `work-`) where this skill says "section". Frontmatter fields relevant to troubleshooting:
+Use the `use-team-chat` skill to read and write the team chat. Your identity there is
+`Troubleshooter-<6 random hex digits>`; choose it once and use it for this whole run. Where this
+skill says "section", read the messages on the matching topic (e.g. `review-notes`, `work`) and
+take the latest. Properties relevant to troubleshooting:
 
-| Field | Description |
+| Property | Description |
 |---|---|
-| `state` | Current pipeline state (e.g. `implementing`, `reviewing`). Edit this to resume at a different step. |
-| `troubleshooter_input` | The user's answer if you previously returned `needs_user_input`. Empty on first call. |
+| `state` | Current pipeline state (e.g. `implementing`, `reviewing`). Set this to resume at a different step. |
 | `pending_agent` | The last agent the pipeline attempted to spawn before failing. |
 | `consecutive_failures` | Number of consecutive agent failures. Resets to 0 on success. |
 | `readiness_check_cycle_count` | Number of completed readiness-check rounds. |
@@ -105,19 +104,22 @@ Reached directly from "Before diagnosing" step 3 (no match), or by falling throu
 (workaround failed) or step 5 (merged but recurring, or not merged and no workaround to try
 first).
 
-1. Read the context file. Check `troubleshooter_input` — if non-empty, the user has answered a question
-   from a prior call; use that answer to decide what to do next.
+1. Get oriented in the team chat. If a Troubleshooter asked the user a question on an earlier
+   call and a `User` message on the `user-input` topic came after it, that is the user's answer:
+   use it to decide what to do next.
 2. Identify the trigger from `--problem` and note any relevant counter fields.
-3. Read the discussion entries (read script, `--tag <step tag>`) for the failing step to see what the agent produced (or failed to produce).
+3. Read the messages on the failing step's topic to see what the agent produced (or failed to produce).
 4. If needed, read plugin source files in the dev-team plugin directory to understand what a step expects.
 
 ## Fix strategies
 
-- **Wrong or corrupted state** — edit the `state` frontmatter field to a valid pipeline state, then return `continue`.
-- **Counter deadlock** — diagnose the root cause; if fixable, edit the relevant context section to break the cycle
-  and reset the counter to `0`; return `continue`.
-- **Needs a user decision** — return `needs_user_input` with a single focused question; the orchestrator will
-  relay it to the user, write the answer to `troubleshooter_input`, and re-invoke this skill.
+- **Wrong or corrupted state** — set the `state` property to a valid pipeline state, then return `continue`.
+- **Counter deadlock** — diagnose the root cause; if fixable, post a message that breaks the cycle
+  (for example a corrected deliverable on the step's topic) and set the counter property to `0`;
+  return `continue`.
+- **Needs a user decision** — ask the user one focused question in the team chat (include the
+  problem and any options), then return `needs_user_input`. The user's answer arrives in the
+  chat, and the orchestrator calls you again.
 - **Cannot fix** — return `terminate` with a clear problem description and recommendation.
 - **No identifiable cause** — a genuinely one-off, non-reproducible blip with nothing concrete to
   describe: apply no workaround, write nothing (no issue, no comment — see "Log on every
@@ -196,13 +198,13 @@ Return a JSON object — exactly one of these three shapes:
 ```json
 { "action": "continue" }
 ```
-You applied a fix. The orchestrator resumes from whatever `state` is now set in the context file.
+You applied a fix. The orchestrator resumes from whatever `state` is now set in the team chat.
 
 ```json
-{ "action": "needs_user_input", "question": "<one specific question for the user>" }
+{ "action": "needs_user_input" }
 ```
-You need the user to make a decision. The orchestrator asks the question, writes the answer to
-`troubleshooter_input`, and re-invokes this skill.
+You asked the user a question in the team chat. The orchestrator waits for the answer, then calls
+you again.
 
 ```json
 { "action": "terminate", "reason": "<clear description of the problem and your recommendation>" }

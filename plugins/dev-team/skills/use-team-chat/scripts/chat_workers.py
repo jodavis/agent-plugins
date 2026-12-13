@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Maintain the worker registry in a dev-team context file's frontmatter (`workers:`).
+"""Maintain the worker registry in a dev-team team chat's frontmatter (`workers:`).
 
-  context_workers.py --context-file <path> register --identity Developer-3f9a1c --agent-id <id> --reuse-key developer --step fixing
-  context_workers.py --context-file <path> lookup   --reuse-key developer     (prints the entry as JSON; exit 1 if none)
-  context_workers.py --context-file <path> replace  --old-identity <old> --identity <new> --agent-id <id> --reuse-key <key> --step <step>
-  context_workers.py --context-file <path> remove   --identity <identity>      (exit 1 if not registered)
-  context_workers.py --context-file <path> bump     --identity <identity>      (counts one successful resume)
+  chat_workers.py --context-file <path> register --identity Developer-3f9a1c --agent-id <id> --reuse-key developer --step fixing
+  chat_workers.py --context-file <path> lookup   --reuse-key developer     (prints the entry as JSON; exit 1 if none)
+  chat_workers.py --context-file <path> replace  --old-identity <old> --identity <new> --agent-id <id> --reuse-key <key> --step <step>
+  chat_workers.py --context-file <path> remove   --identity <identity>      (exit 1 if not registered)
+  chat_workers.py --context-file <path> bump     --identity <identity>      (counts one successful resume)
 
 Every change takes the file lock and replaces the file atomically. Exit 2 on bad arguments."""
 
@@ -13,7 +13,7 @@ import argparse
 import json
 import sys
 
-from context_file import (
+from team_chat import (
     ContextFileError, bump_worker, lookup_worker, register_worker, remove_worker, replace_worker,
 )
 

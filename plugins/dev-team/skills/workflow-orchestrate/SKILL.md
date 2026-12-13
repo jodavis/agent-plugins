@@ -19,7 +19,7 @@ path; it is not an environment variable.
 
 ## Role
 
-You resolve the work item's context file (creating it on first use) and spawn the isolated
+You resolve the work item's team chat (creating it on first use) and spawn the isolated
 `dev-team:orchestrator` sub-agent that actually drives the pipeline, then drive that sub-agent
 turn by turn until its pipeline finishes. You run inline, in the same conversation as whatever
 invoked you — you are *not* the thing that gets spawned into isolation; the sub-agent is. Don't
@@ -38,9 +38,9 @@ preview, no matter what action it names.
 
 ## Steps
 
-### 1 — Resolve and create the context file
+### 1 — Resolve and create the team chat
 
-Use the `create-context-file` skill to resolve `<work-item-id>`'s context file path, creating it
+Use the `create-context-file` skill to find `<work-item-id>`'s team chat, starting it
 if it doesn't exist yet. Call the result `<context_file>`.
 
 If there's a single top-level command invocation visible earlier in your own conversation that
@@ -55,7 +55,7 @@ your own working directory: the checkout the user invoked from, before any workt
 Researcher reads a user's documentation edits from there. Pass through any `--untracked` and
 `--plan-file` you were given.
 
-This is a no-op if the context file already exists (a resumed run) — safe to always run, no
+This is a no-op if the team chat already exists (a resumed run) — safe to always run, no
 branching of your own needed.
 
 ### 2 — Spawn the orchestrator
@@ -74,9 +74,9 @@ The orchestrator always does exactly one unit of work per turn, then ends its tu
 resumed (see `references/orchestration-loop.md`'s "Ending a turn") — there is no mode where it
 runs the whole pipeline to completion on its own.
 
-Use the `use-context-file` skill to record the returned `worktree_path`/`worktree_branch` onto
-the context file, overwriting any values a prior (now-stopped) run of this skill for the same
-work item left behind — this is what step 3's own cleanup needs to find and reclaim this
+Use the `use-team-chat` skill to read and write the team chat. Set its `worktree_path` and
+`worktree_branch` properties to the returned values, overwriting any a prior (now-stopped) run of
+this skill for the same work item left behind — this is what step 3's own cleanup needs to find and reclaim this
 worktree once the pipeline finishes, and what makes that possible even across a session restart.
 
 ### 3 — Drive it
@@ -108,27 +108,14 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
    already use to surface a finished/failed task (e.g. `concurrent-orchestrate`'s own per-task
    reporting). Stop following this procedure for this task.
 3. **Question:** this includes the `researching` step asking the user to approve a spec the
-   Researcher generated. Read the open question straight from the context file (the orchestrator
-   does not relay it):
-   ```bash
-   python3 <skill-dir>/../use-context-file/scripts/context_get_question.py --context-file <context_file>
-   ```
-   It prints `{"id": ..., "question": ...}`. Show the question as-is, including the spec's path,
-   so the user can open it. Get it in front of a human — directly, if that's you right now, or by
-   whatever means your own instructions use. Once you have the answer, record it yourself, in the
-   user's own words (verbatim), as the `User`:
-   ```bash
-   python3 <skill-dir>/../use-context-file/scripts/context_write.py --context-file <context_file> \
-     --writer User --topic user-input <<'MSG'
-   <the user's answer, verbatim>
-   MSG
-   ```
-   Then `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat from 1. Never
-   have a subagent (including the orchestrator) write the user's answer: a subagent recording
-   words for the user is blocked by the permission check, whereas you quoting the user is not. This
-   applies even if the answer is literally `continue`. If `context_get_question.py` exits 1 (no
-   open question), treat the response as unexpected and report it. Read other context-file
-   content only with `context_read.py --reader top-level --since-last-read`.
+   Researcher generated. Get the question waiting for the user from the team chat (see
+   `use-team-chat`'s "Answering a question for the user"). Show it as-is, including the spec's
+   path, so the user can open it. Get it in front of a human — directly, if that's you right now,
+   or by whatever means your own instructions use. Once you have the answer, post it to the team
+   chat yourself, in the user's own words (verbatim), as the `User` on the `user-input` topic,
+   even if the answer is literally `continue`. Then
+   `SendMessage(to: <this task's agent id>, message: "continue")`, and repeat from 1. If no
+   question is waiting, treat the response as unexpected and report it.
 4. **Routine:** briefly summarize the orchestrator's `done: ... — next: ...` line for the user -
    one line, no expansion, no speculation about what's happening or why. This is a step-level
    status ping, not a report; save actual explanation for the Terminal and Question cases above,
@@ -141,19 +128,8 @@ You now have this orchestrator's agent ID from the spawn above. Loop:
 
 Resuming workers is the orchestrator's job, not yours: `dev_team.py` decides for each step whether
 to resume a registered worker or spawn a new one (`item.worker.mode`), and the orchestrator
-carries it out. The orchestrator agent has the `SendMessage` tool and resumes the worker itself,
-so this skill needs no extra handling: you still only classify its response and send `continue`.
-
-Mechanism choice: `SendMessage` in the orchestrator's own tools, rather than a `resume: open`
-response shape that hands the resume to this top-level skill. It keeps one decision-maker (the
-step machine) and one dispatcher (the orchestrator), and adds no new response shape for the
-orchestrator (a haiku model) to emit. A live check confirmed that a subagent can resume a worker
-it spawned with `SendMessage` (loaded through `ToolSearch` when deferred), and that the worker keeps
-its conversation; see `_doc_ChatStyleContextFile.md`. When a resume still fails for any reason (no such tool, an
-agent ID that is no longer valid, a restarted session), the orchestrator spawns a fresh worker
-and replaces the registry entry, so the worst case is today's behavior, spawning every time. If
-you see the orchestrator log repeated resume failures, the fallback to a top-level resume is the
-next step; see `_doc_ChatStyleContextFile.md`.
+resumes the worker itself with `SendMessage`. You still only classify its response and send
+`continue`. When a resume fails, the orchestrator spawns a fresh worker in its place.
 
 The reuse rules per role, the registry, and the fallback are in
 `references/orchestration-loop.md` ("Worker reuse") and `_doc_ChatStyleContextFile.md`.

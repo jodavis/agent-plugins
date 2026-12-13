@@ -6,8 +6,8 @@ description: Only use when instructed.
 
 ## Arguments
 
-- `--context-file` — absolute path to the workflow context file (e.g. `~/.dev-team/org/repo/PROJ-123.md`)
-- `--writer` — your unique writer identity for the context file, e.g. `Script_Runner-3f9a1c` (see `use-context-file`)
+- `--context-file` — the team chat's location (e.g. `~/.dev-team/org/repo/PROJ-123.md`)
+- `--identity` — your identity in the team chat, e.g. `Script_Runner-3f9a1c`
 - `--topic` — the activity ID (entry tag) to report under, e.g. `validate-result`. The script's result and log path are reported as the script runner reporting what its script did
 - `--command` — the shell command to run (e.g. `python3 -u /path/to/validate.py PROJ-123`)
 - `--log-file` — a full path to a location where the script's output should be logged
@@ -30,13 +30,10 @@ Run the command via Bash, capturing combined stdout and stderr to the log file:
 3. Otherwise: use `Succeeded` if the exit code is 0, or a short failure description (including
    the exit code) if non-zero.
 
-### 3 — Write the result to the context file
+### 3 — Report the result to the team
 
-Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer
-<writer> --topic <topic>`, message on stdin) to persist the result — do not edit `<context-file>`
-yourself, with `Edit` or otherwise; concurrent agents share it, and the script takes the lock and
-replaces the file atomically. Feed it the exact bytes of `<result>` from step 2 (use a quoted
-heredoc, `<<'MSG'`, so nothing is expanded or reworded).
+Use the `use-team-chat` skill to post to the team chat as `<identity>` on `<topic>`. Post the
+exact bytes of `<result>` from step 2, with nothing expanded or reworded.
 
 Compose the deliverable content exactly as:
 ```

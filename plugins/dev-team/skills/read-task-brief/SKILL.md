@@ -10,15 +10,16 @@ description: Only use when instructed.
 
 ## Steps
 
-### 1 — Resolve the context file and confirm the working branch
+### 1 — Find the team chat and confirm the working branch
 
-Use the `use-context-file` skill with the `work-item-id` to locate and read the context file,
-including its "Confirming the working branch" step — this skill is about to read/write repository
-files in the next steps.
+Use the `use-team-chat` skill to read and write the team chat for the `work-item-id`, including
+its "Confirming the working branch" step — this skill is about to read/write repository files in
+the next steps.
 
 ### 2 — Read the task brief
 
-Read the brief with the `use-context-file` read script: `context_read.py --context-file <context-file> --reader <your identity> --tag brief` (default mode, so you get it even if you read it before). Use the latest `Planner` entry it prints (header `## Planner (<DateTime>) - brief-<id>`).
+Read every message on the `brief` topic from the team chat, including ones you have read before.
+The task brief is the latest of them.
 
 Return the extracted content as the **task brief** — or empty content if no task brief section
 is found. This skill never stops or reports an error on a missing brief itself: whether that's

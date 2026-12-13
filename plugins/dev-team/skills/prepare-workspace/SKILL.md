@@ -7,7 +7,7 @@ description: Only use when instructed.
 Create the working branch for an `/implement` run and commit what the Researcher staged. This is
 the pipeline's `preparing_workspace` state (`PrepareWorkspaceStep` in `dev_team.py`). It runs right
 after `researching`, so `spec_path` and, when one is known, `parent_work_item` are already in the
-context file. Don't search for a spec or query a tracker here; use what research recorded.
+team chat. Don't search for a spec or query a tracker here; use what research recorded.
 
 ## Arguments
 
@@ -24,7 +24,7 @@ Invoke the `ensure-working-branch` skill with `<work-item-id>`. If it reports an
 
 ### 2 — Commit what the Researcher staged
 
-`<staged-dir>` is `<state-dir>/<work-item-id>.staged/`, where `<state-dir>` is the context file's
+`<staged-dir>` is `<state-dir>/<work-item-id>.staged/`, where `<state-dir>` is the team chat's
 parent directory. If it has no `manifest.json`, skip this step. Otherwise go through its
 `commits` in order (format in `research-spec`'s `references/staged-changes.md`). For each commit:
 
@@ -41,7 +41,7 @@ parent directory. If it has no `manifest.json`, skip this step. Otherwise go thr
 An isolated worktree whose `HEAD` hasn't moved can be auto-cleaned while the pipeline is paused
 (#335). If step 2 committed nothing and the branch has no commits of its own yet
 (`git rev-list --count origin/<base_branch>..HEAD` prints `0`, with `base_branch` from the
-context file), make an empty commit:
+team chat), make an empty commit:
 
 ```bash
 git commit --allow-empty -m "<work-item-id>: anchor working branch so an idle isolated worktree isn't auto-cleaned before real work begins (#335)"
@@ -54,5 +54,5 @@ copy of an online document). If it doesn't, stop and report that, naming the pat
 
 ### 5 — Report
 
-Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`) to write a short deliverable. Give the working branch, its base, and the commits you made (or "none"), then return
+Post a short deliverable to the team chat as `<identity>` on `<topic>` (both come from `workflow-worker`). Give the working branch, its base, and the commits you made (or "none"), then return
 `successful`.

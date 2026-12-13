@@ -16,10 +16,17 @@ def test_context_chat_roundtrip_writer_identity_in_header():
     assert (out[0].name, out[0].writer, out[0].id) == ("Developer", "Developer-3f9a1c", "work-abc123")
 
 
-def test_context_chat_header_without_writer_has_empty_writer():
-    out = parse_entries(f"## Hacker ({TS}) - work-abc123\n> hi\n")
+def test_context_chat_header_is_the_writer_identity_and_member_comes_from_it():
+    out = parse_entries(f"## Script_Runner-3f9a1c ({TS}) - logs-abc123\n> hi\n")
 
-    assert out[0].writer == ""
+    assert (out[0].name, out[0].writer) == ("Script Runner", "Script_Runner-3f9a1c")
+
+
+def test_context_chat_entry_without_unique_writer_is_headed_by_its_type():
+    text = format_entry("Script Runner", TS, "logs-abc123", "hi")
+
+    assert text.startswith(f"## Script_Runner ({TS}) - logs-abc123\n")
+    assert parse_entries(text)[0].name == "Script Runner"
 
 
 def test_context_chat_roundtrip_read_markers_are_per_reader():

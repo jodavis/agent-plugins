@@ -25,12 +25,12 @@ Use `mcp__plugin_github_github__create_pull_request` with:
 - `base`: the base branch name
 - `draft`: `true`
 - `title`: `"<work-item-id>: <concise one-line description of what the implementation delivers>"`.
-  For an untracked run (the context file's `tracked_work_item` is `false`, so `<work-item-id>`
+  For an untracked run (the team chat's `tracked_work_item` is `false`, so `<work-item-id>`
   is a slug, not a tracker key), drop the `<work-item-id>: ` prefix and use the description
   alone.
 - `body`: A well-structured description with these sections:
   - **Work item:** `<work-item-id>` with a one-sentence summary of what the task required. For
-    an untracked run, write **Spec:** `<spec_path>` instead (from the context file), with the
+    an untracked run, write **Spec:** `<spec_path>` instead (from the team chat), with the
     same one-sentence summary.
   - **Changes:** A bullet list drawn from the task brief or work summary — one bullet per logical change (new file, modified interface, new test scenario, etc.)
   - **Design decisions:** Any non-obvious choices made during implementation that a reviewer needs context for (omit if there are none)

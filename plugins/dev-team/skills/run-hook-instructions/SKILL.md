@@ -10,7 +10,7 @@ description: Only use when instructed.
   instruction strings to follow, exactly as `dev_team.py` computed it. Disabled/empty config
   entries are already filtered out before this list is built, so every entry here is meant to be
   followed. Do not re-resolve, re-filter, or re-order it — just follow it in order.
-- `--context-file` — absolute path to the workflow context file. Read-only here: some
+- `--context-file` — the team chat's location. Read-only here: some
   instructions need a value from its frontmatter (`pr_url` to promote a PR, `work_item_id` for a
   Jira call), and some need a body section's content (e.g. the `Implementation Summary` section,
   to summarize the work in a posted comment). Nothing is written back to it — a hook's outcome
@@ -38,12 +38,11 @@ before ever spawning the agent that calls this skill.
 
 ### 1 — Follow each instruction in order
 
-Read `work_item_id`/`pr_url`/any other frontmatter field, or any body section's content, an
-instruction turns out to need from `--context-file` (use the `use-context-file` skill's "Reading
-the context file" step).
+Use the `use-team-chat` skill to read the team chat at `--context-file` for whatever an
+instruction turns out to need: a property such as `work_item_id` or `pr_url`, or messages.
 
-If the context file's `tracked_work_item` is `false`, the run has no work item:
-`work_item_id` is a locally-generated slug (see `use-context-file`). Count every instruction
+If the `tracked_work_item` property is `false`, the run has no work item:
+`work_item_id` is a locally-generated slug (see `use-team-chat`). Count every instruction
 that acts on a work item (assigning, transitioning, commenting on, or updating a Jira issue or
 GitHub issue) as succeeded without performing it. Note `not applicable: no work item` for it in
 your reasoning, but don't report it as a failure. Instructions about the branch or PR (push,
@@ -67,7 +66,7 @@ defeats the entire mechanism.
 
 ### 2 — Report the result
 
-This is the only output — never write anything to the context file, and never return
+This is the only output — never write anything to the team chat, and never return
 intermediate commentary.
 
 If every entry succeeded (including the trivial case of an empty list), return exactly:
@@ -92,7 +91,7 @@ general pattern for anything else:
 | `Transition Jira work item to "<status>"` | `work-with-Jira-tasks`'s `getTransitionsForJiraIssue` then `transitionJiraIssue` |
 | "Push git changes to remote" | `git push -u origin <current-branch>` for the current working branch — never a bare `git push`, which pushes to whatever upstream happens to be configured (possibly a shared/protected base branch, e.g. if `ensure-working-branch` ever regresses on this) rather than the working branch itself |
 | "If there are uncommitted changes, commit and push the branch" | If `git status --porcelain` is non-empty, the `commit-changes` skill, then `git push -u origin <current-branch>` (same rationale as above); a clean tree is a no-op success, not a failure |
-| "Promote GitHub PR to ready for review" | `work-with-pr`'s convert-to-ready operation (`update_pull_request` with `draft=false`) against `pr_url` from the context file |
+| "Promote GitHub PR to ready for review" | `work-with-pr`'s convert-to-ready operation (`update_pull_request` with `draft=false`) against `pr_url` from the team chat |
 | `Request a GitHub review from <name>` | `work-with-pr`'s request-review operation (`POST .../pulls/<number>/requested_reviewers` via `gh api`, not `update_pull_request`) |
 | `Assign work item to <email>` | `work-with-Jira-tasks`'s `lookupJiraAccountId` (if a GitHub-side assignment is meant, resolve the linked username) then `editJiraIssue` to set the assignee |
 | Commit-shaped free text (e.g. "Commit any uncommitted changes") | `commit-changes`, if the working tree actually has uncommitted changes; a clean tree is a no-op success |

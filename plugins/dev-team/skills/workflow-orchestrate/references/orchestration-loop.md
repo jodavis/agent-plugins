@@ -48,18 +48,16 @@ yourself after producing one — wait to be resumed.
   `done: pipeline failed: <reason, plus the #209 external-dependency note if present> — no further
   turns`. No resumption is expected after this.
 - **Question open** — a question that needs a human answer: step 1c found an `ask_user`
-  descriptor (the step machine already wrote its question into the context file as a
-  `question` entry), or the troubleshooter returned `needs_user_input` (you write its question
-  with `context_ask.py`, see "Running the troubleshooter agent"). Exactly one line:
-  `question: open — read it with context_get_question.py`. Never relay the question text
-  yourself: the top-level agent reads it from the context file, records the user's answer as a
-  `User` entry itself (you never write `User` entries), and resumes you with `continue`.
+  descriptor, or the troubleshooter returned `needs_user_input`. Either way the question is
+  already in the team chat. Exactly one line: `question: open`. Never relay the question text
+  yourself: the top-level agent reads it from the team chat, posts the user's answer there, and
+  resumes you with `continue`.
 - **Anything else** — an unexpected-termination report (see above). Return as much detail as the
   situation warrants, not a one-liner.
 
 A resumption of `continue` after a **Question open** turn means the answer is now in the
-context file: skip step 1a (nothing was previewed), run step 1b, and, if you asked a troubleshooter
-question, first apply the answer per "Running the troubleshooter agent".
+team chat: skip step 1a (nothing was previewed). If the troubleshooter asked the question, call
+the troubleshooter again first (see "Running the troubleshooter agent"); otherwise run step 1b.
 
 ## Steps
 
@@ -107,7 +105,7 @@ the first script invocation with a less obvious "command not found" error.
 
 Without this step, your very first turn would end having made zero changes to this worktree —
 step 1a has nothing to dispatch yet (nothing was previewed by a "previous" turn), and step 1b's
-`dev_team.py` call only reads the repo and writes to the context file, which lives outside this
+`dev_team.py` call only reads the repo and writes to the team chat, which lives outside this
 worktree entirely. An isolated `Agent` worktree that looks unchanged when its turn ends gets
 auto-cleaned as if the agent were finished — fatal here, since you are not finished, only paused
 awaiting resumption (see #335).
@@ -156,7 +154,7 @@ results = await [
     subagent_type="dev-team:script-runner",
     prompt="Invoke the `workflow-script` skill with arguments:
 --context-file <context_file>
---writer <item.worker.identity>
+--identity <item.worker.identity>
 --topic <item.topic>
 --command <item.command>
 --log-file <item.log_file>"
@@ -175,7 +173,7 @@ results = await [
 
 `dispatch_worker(item)` for a `spawn_agent` item depends on `item.worker.mode`. The step machine
 chose it and generated the identity (`<writer>-<6 hex>`, e.g. `Developer-3f9a1c`), so you never
-make an identity up: it is how the context file tells two Developer instances apart. A
+make an identity up: it is how the team chat tells two Developer instances apart. A
 `run_script` item always spawns, and uses `item.worker.identity` the same way.
 
 - **`mode == "spawn"`:**
@@ -184,32 +182,28 @@ make an identity up: it is how the context file tells two Developer instances ap
     subagent_type=<item.agent>,
     prompt="Invoke the `workflow-worker` skill with arguments:
   --context-file <context_file>
-  --writer <item.worker.identity>
+  --identity <item.worker.identity>
   --topic <item.topic>
   --skill <item.skill>
   --skill-args <item.args>"
   )
   ```
   If `item.worker.reuse_key` is not empty, then once the `Agent` call returns, register the worker
-  with the agent ID the tool reported for it (a failed worker is registered too: the next round
-  can still resume it):
-  ```bash
-  python3 <skill-dir>/../use-context-file/scripts/context_workers.py --context-file <context_file> \
-    register --identity <item.worker.identity> --agent-id <agent id> \
-    --reuse-key <item.worker.reuse_key> --step <item.worker.step>
-  ```
+  in the team chat's worker registry (see `use-team-chat`'s "Worker registry") with
+  `item.worker.identity`, the agent ID the tool reported for it, `item.worker.reuse_key` and
+  `item.worker.step`. A failed worker is registered too: the next round can still resume it.
 - **`mode == "resume"`:** send the work to the existing worker, with a short prompt:
   ```
   SendMessage(
     to=<item.worker.agent_id>,
     message="Round <item.worker.step>: invoke the `workflow-worker` skill again with arguments:
   --context-file <context_file>
-  --writer <item.worker.identity>
+  --identity <item.worker.identity>
   --topic <item.topic>
   --skill <item.skill>
   --skill-args <item.args>
-  You are still <item.worker.identity>. Read the context file with `context_read.py --reader
-  <item.worker.identity> --since-last-read` (new entries only), not the whole history."
+  You are still <item.worker.identity>. Read only the new messages in the team chat, not the whole
+  history."
   )
   ```
   If `SendMessage` is not loaded yet, load it first with `ToolSearch` (query `select:SendMessage`).
@@ -221,22 +215,18 @@ make an identity up: it is how the context file tells two Developer instances ap
   unknown or expired, or the agent no longer responds), do not call the troubleshooter. Spawn a
   fresh worker for the same item instead, with the identity the step machine gave for this case,
   `item.worker.fallback_identity` (never make one up). Dispatch it exactly as in
-  `mode == "spawn"` with that identity, then replace the registry entry, and log
+  `mode == "spawn"` with that identity (without registering it there), then replace
+  `item.worker.identity` in the worker registry with the new worker (`item.worker.fallback_identity`
+  and its agent ID, same reuse key and step), and log
   `[<work-item-id>] resume of <item.worker.identity> failed: <error>; spawned
-  <item.worker.fallback_identity>`:
-  ```bash
-  python3 <skill-dir>/../use-context-file/scripts/context_workers.py --context-file <context_file> \
-    replace --old-identity <item.worker.identity> --identity <item.worker.fallback_identity> \
-    --agent-id <new agent id> \
-    --reuse-key <item.worker.reuse_key> --step <item.worker.step>
-  ```
+  <item.worker.fallback_identity>`.
   Only a failed *spawn* (the fallback one included) goes to the troubleshooter below.
 
 Omit `--skill-args` for `spawn_agent` items where `item.args` is empty.
 Omit `--command` arguments that are empty.
 A `hooks` item carries no `agent`/`skill`/`writer`/`topic` fields — it always dispatches to
 `dev-team:hook-runner` running `run-hook-instructions`, and (per the confirmed "no write-back"
-design) its result is only logged and checked below, never written to the context file.
+design) its result is only logged and checked below, never posted to the team chat.
 
 Log each result:
 ```
@@ -263,9 +253,8 @@ python3 -u <skill-dir>/scripts/dev_team.py <work-item-id> \
 
 Capture all stdout. The last JSON array on stdout is the action descriptor list.
 
-Workers write their deliverables straight into the context file (with the write script, under the
-file lock), so if step 1a ran this turn, this call already reflects their results; it is not a
-stale replay of what step 1a already knew.
+Workers post their deliverables to the team chat themselves, so if step 1a ran this turn, this
+call already reflects their results; it is not a stale replay of what step 1a already knew.
 
 If `dev_team.py` exits with a non-zero code, run the troubleshooter agent (see below); its
 `"continue"` outcome means retry this step 1b.
@@ -295,9 +284,9 @@ Run the troubleshooter agent (see below) with `problem: <descriptors[0].trigger`
 
 The step machine needs a decision from the user, e.g. approving a spec the Researcher generated.
 Don't answer it yourself, and don't involve the troubleshooter. The step machine already wrote
-the question to the context file. End this turn with the "Question open" shape. When resumed with
-`continue`, the user's answer is already in the context file as a `User` entry: run step 1b and
-continue through 1c as usual.
+the question to the team chat. End this turn with the "Question open" shape. When resumed with
+`continue`, the user's answer is already in the team chat: run step 1b and continue through 1c as
+usual.
 
 **All other lists (multiple items, a single `spawn_agent`/`run_script`/`hooks` item):**
 
@@ -318,11 +307,11 @@ detail: the raw `descriptors` JSON, what shape you expected, and why it didn't m
 
 ## Worker reuse
 
-Some workers are resumed instead of respawned, so they keep their conversation and their reader
-identity, and read only new entries (`--since-last-read`). The step machine decides, per step, and
-says so in `item.worker`; you do not decide. The live workers are the `workers:` list in the
-context file frontmatter (`<identity>|<agent-id>|<reuse-key>|<step>|<resumes>`), which you maintain
-with `context_workers.py` (step 1a), because only you learn the agent IDs.
+Some workers are resumed instead of respawned, so they keep their conversation and their
+identity, and read only new messages. The step machine decides, per step, and
+says so in `item.worker`; you do not decide. The live workers are the team chat's worker
+registry, which you maintain (step 1a, through `use-team-chat`), because only you learn the agent
+IDs.
 
 Reuse rules (reuse key = the role that is reused):
 
@@ -335,10 +324,10 @@ Reuse rules (reuse key = the role that is reused):
 
 A worker is resumed at most `pipeline.worker-resume-cap` times (default 5, `0` = never), then the
 step machine spawns a new one and you register it. `register` keeps one entry per reuse key: it
-drops any earlier entry with the same reuse key (or the same identity). The step machine counts
+drops any earlier worker with the same reuse key (or the same identity). The step machine counts
 each resume it emits; you never record resumes. The step machine
-clears the registry when the pipeline ends. A resume that fails falls back to a fresh spawn plus
-`replace`, as in step 1a.
+clears the registry when the pipeline ends. A resume that fails falls back to a fresh spawn that replaces
+the old worker in the registry, as in step 1a.
 
 ## Running the troubleshooter agent
 
@@ -355,36 +344,13 @@ Agent(
 ```
 
 Handle the outcome (a JSON object with `action` field) according to which one it is:
-- `"continue"` → the troubleshooter has edited the context file and the sub-step that triggered
+- `"continue"` → the troubleshooter has fixed the problem and the sub-step that triggered
   it can now proceed. Retry that same sub-step (1a's dispatch, or 1b's step-machine call) within
   this same turn — do **not** end the turn yet. Once that retry completes, carry on through 1b/1c
   as normal and end the turn per whichever of the three "Ending a turn" shapes that produces.
 - `"terminate"` → end this turn with `done: pipeline failed: <the troubleshooter's reason> — no
   further turns`.
-- `"needs_user_input"` → write the troubleshooter's question (the problem, its exact question,
-  and any options it suggested) into the context file and end this turn with the "Question open"
-  shape:
-  ```bash
-  python3 <skill-dir>/../use-context-file/scripts/context_ask.py --context-file <context_file> \
-    --writer Orchestrator-<unique 6 hex id> <<'Q'
-  <problem, question, options>
-  Q
-  ```
-  When you are resumed with `continue`, the human's answer is the newest `User` entry. Read it with
-  `context_read.py --context-file <context_file> --reader orchestrator --since-last-read --tag user-input`
-  and copy it into the `troubleshooter_input` frontmatter key (a frontmatter edit, not a
-  discussion entry) by passing it via stdin:
-  ```bash
-  python3 -c "
-  from pathlib import Path; import re, sys
-  path = Path('<context_file>')
-  answer = sys.stdin.read().strip()
-  text = path.read_text(encoding='utf-8')
-  text = re.sub(r'troubleshooter_input:.*', lambda m: f'troubleshooter_input: {answer}', text)
-  path.write_text(text, encoding='utf-8')
-  " <<'ANSWER_HEREDOC'
-  <the answer text printed by the read script>
-  ANSWER_HEREDOC
-  ```
-  Then call the troubleshooter again with the user's input, and handle whichever of these three
-  outcomes it returns this time (it may ask another question) the same way.
+- `"needs_user_input"` → the troubleshooter has asked the user its question in the team chat. End
+  this turn with the "Question open" shape. When you are resumed with `continue`, call the
+  troubleshooter again (it reads the user's answer from the team chat), and handle whichever of
+  these three outcomes it returns this time (it may ask another question) the same way.

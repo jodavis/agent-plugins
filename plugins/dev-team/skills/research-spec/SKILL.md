@@ -32,22 +32,23 @@ produce goes outside it:
   `<staged-dir>` = `<state-dir>/<work-item-id>.staged/`, in the layout
   [`references/staged-changes.md`](references/staged-changes.md) describes. `prepare-workspace`
   commits them onto the working branch after you finish.
-- A copy of an online document goes next to the context file (see
+- A copy of an online document goes in the team chat's directory (see
   [`references/external-spec.md`](references/external-spec.md)).
 
-`<state-dir>` is the context file's parent directory.
+`<state-dir>` is the team chat's directory.
 
 ## Steps
 
-### 1 — Read the context file
+### 1 — Get oriented in the team chat
 
-Use the `use-context-file` skill with `<work-item-id>`, but skip its "Confirming the working
-branch" step. You run before the branch exists, and you only read the repo. Read:
+Use the `use-team-chat` skill to read and write the team chat for `<work-item-id>`, but skip
+its "Confirming the working branch" step. You run before the branch exists, and you only read
+the repo. Get oriented (read everything), and note:
 
-- Frontmatter: `tracked_work_item`, `plan_file`, `source_checkout`, `spec_path`,
+- The properties `tracked_work_item`, `plan_file`, `source_checkout`, `spec_path`,
   `parent_work_item`.
-- The `Invocation` section, which holds the user's request verbatim.
-- The `Spec Feedback` section, if there is one.
+- The user's `invocation` message, which holds the user's request verbatim.
+- Any `spec-feedback` messages.
 - `documentation` and `git-repo` from the `Project Configuration` section.
 
 ### 2 — Pick up where the last round left off
@@ -81,7 +82,7 @@ it up in a tracker, and never create a work item.
 
 Check these in order and stop at the first that gives you one:
 
-1. **The context file.** If `spec_path` is set and the file exists (a resumed run), report it
+1. **The team chat.** If `spec_path` is set and the file exists (a resumed run), report it
    unchanged.
 2. **The spec folder.** Search for a spec that covers this work. Substitute `<work-item-id>` into
    `documentation.dev-specs.search` for a tracked item, and also look for any spec the request
@@ -133,7 +134,7 @@ moves on once there's a spec.
 
 ### 6 — Report
 
-Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`) to write your deliverable. Write a short markdown summary first (two to six lines): what you found or wrote, from
+Post your deliverable to the team chat as `<identity>` on `<topic>` (both come from `workflow-worker`). Write a short markdown summary first (two to six lines): what you found or wrote, from
 what, and anything the user should know before approving. End with this JSON object on its own
 line, as the last line:
 

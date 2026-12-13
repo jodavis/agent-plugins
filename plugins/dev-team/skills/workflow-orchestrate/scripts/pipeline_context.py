@@ -7,10 +7,19 @@ import datetime
 import dataclasses
 from dataclasses import dataclass, field
 
-from context_chat import (
+import sys as _sys
+from pathlib import Path as _Path
+
+# The team chat format (context_chat.py) belongs to the use-team-chat skill; the step machine
+# uses it from there like every other reader and writer.
+_TEAM_CHAT_SCRIPTS = _Path(__file__).resolve().parents[2] / "use-team-chat" / "scripts"
+if str(_TEAM_CHAT_SCRIPTS) not in _sys.path:
+    _sys.path.insert(0, str(_TEAM_CHAT_SCRIPTS))
+
+from context_chat import (  # noqa: E402
     Entry, HEADER_RE, STEP_MACHINE, TAG_MEMBERS, atomic_write, bump_resume, file_lock,
-    format_entry_obj, new_id, now_timestamp, open_question, parse_entries,
-    read_workers, split_head,
+    format_entry_obj, new_id, now_timestamp, open_question, parse_entries, read_workers,
+    split_head,
 )
 
 # per-step ctx field -> entry tag. Each reads the latest unconsumed entry with that tag.
@@ -53,7 +62,6 @@ class PipelineContext:
     readiness_check_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
     consecutive_failures: int = field(default=0, metadata=FRONTMATTER_FIELD)
     review_cycle_count: int = field(default=0, metadata=FRONTMATTER_FIELD)
-    troubleshooter_input: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_agent: str = field(default="", metadata=FRONTMATTER_FIELD)
     hook_phase: str = field(default="", metadata=FRONTMATTER_FIELD)
     pending_trigger: str = field(default="", metadata=FRONTMATTER_FIELD)
@@ -70,7 +78,7 @@ class PipelineContext:
     spec_approval: str = field(default="", metadata=FRONTMATTER_FIELD)
     # Registry of live, resumable workers, one `<identity>|<agent-id>|<reuse-key>|<step>|<resumes>`
     # string each (see context_chat.format_worker). The orchestrator maintains it through
-    # context_workers.py; save() keeps the on-disk list unless this run changed it.
+    # chat_workers.py; save() keeps the on-disk list unless this run changed it.
     workers: list = field(default_factory=list, metadata=FRONTMATTER_FIELD)
     invocation_prompt: str = ""
     project_configuration: str = ""
@@ -198,7 +206,7 @@ class PipelineContext:
         self._resume_counts = []
 
     def _merge_disk_workers(self, path):
-        """The registry is maintained by scripts (context_workers.py) between load() and save(),
+        """The registry is maintained by scripts (chat_workers.py) between load() and save(),
         so the disk list wins unless this run changed it. Resumes counted with note_resume() are
         then applied to the disk list."""
         if self.workers == self._workers_loaded:
@@ -224,7 +232,6 @@ class PipelineContext:
             f"readiness_check_cycle_count: {self.readiness_check_cycle_count}",
             f"consecutive_failures: {self.consecutive_failures}",
             f"review_cycle_count: {self.review_cycle_count}",
-            f"troubleshooter_input: {self.troubleshooter_input}",
             f"pending_agent: {self.pending_agent}",
             f"hook_phase: {self.hook_phase}",
             f"pending_trigger: {self.pending_trigger}",
@@ -326,7 +333,6 @@ class PipelineContext:
             readiness_check_cycle_count=int(meta.get("readiness_check_cycle_count", 0)),
             consecutive_failures=int(meta.get("consecutive_failures", 0)),
             review_cycle_count=int(meta.get("review_cycle_count", 0)),
-            troubleshooter_input=meta.get("troubleshooter_input", ""),
             pending_agent=meta.get("pending_agent", ""),
             hook_phase=meta.get("hook_phase", ""),
             pending_trigger=meta.get("pending_trigger", ""),

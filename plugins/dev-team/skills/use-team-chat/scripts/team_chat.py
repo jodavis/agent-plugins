@@ -1,19 +1,11 @@
-"""Shared library behind the context-file scripts (context_write.py, context_read.py,
-context_ask.py, context_get_question.py). Builds on context_chat.py (the one parser/formatter)
-and takes the same lock and atomic replace as PipelineContext.save()."""
+"""Shared library behind the team chat scripts (chat_write.py, chat_read.py, chat_ask.py,
+chat_question.py, chat_property.py). Builds on context_chat.py (the one parser/formatter) and
+takes the same lock and atomic replace as PipelineContext.save()."""
 
-import sys
+import re
 from pathlib import Path
 
-# Deliberate cross-skill dependency: context_chat.py is the one parser/formatter for the context
-# file, shared with the step machine (pipeline_context.py, dev_team.py), and lives beside them in
-# workflow-orchestrate/scripts. These scripts import it from there rather than keeping a second
-# copy. If either skill folder moves, update this path (and init-context-file.py's).
-CHAT_SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "workflow-orchestrate" / "scripts"
-if str(CHAT_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(CHAT_SCRIPTS_DIR))
-
-from context_chat import (  # noqa: E402
+from context_chat import (
     Entry, MEMBERS, TAGS, atomic_write, check_identity, file_lock, format_entry_obj, new_id,
     now_timestamp, open_question, parse_entries, render_file, split_head, writer_member,
     format_worker, latest_worker, parse_worker, read_workers, try_parse_worker, write_workers,
@@ -195,27 +187,30 @@ def _unmarked(e: Entry) -> Entry:
     return Entry(e.name, e.timestamp, e.id, e.text, writer=e.writer)
 
 
-def read_discussion(path, reader: str, since_last_read: bool = False, include_frontmatter: bool = False,
-                    include_config: bool = False, tag: str | None = None) -> str:
-    """Render the discussion for `reader`.
-
-    Default mode: every entry, with a divider line before the first entry the reader has not
-    read yet; marks nothing. `since_last_read`: only unread entries, which are then marked read
-    for this reader (under the lock). `tag` limits the output to entries with that tag; entries
-    outside the filter are neither shown nor marked."""
+def read_new(path, reader: str, tag: str | None = None) -> str:
+    """The entries `reader` has not read yet (only those with `tag`, if given), which are then
+    marked read for `reader`."""
     _identity(reader, "reader")
-    if tag is not None and tag not in TAGS:
-        raise ContextFileError(f"unknown tag {tag!r}; known: {sorted(TAGS)}")
-    if since_last_read:
-        with file_lock(path):
-            head, entries = _load(path)
-            shown = [e for e in entries if reader not in e.read_by and (tag is None or e.tag == tag)]
-            for e in shown:
-                e.read_by.add(reader)
-            if shown:
-                atomic_write(path, render_file(head, entries))
-        body = [format_entry_obj(_unmarked(e)) for e in shown]
-    else:
+    _check_tag(tag)
+    with file_lock(path):
+        head, entries = _load(path)
+        shown = [e for e in entries if reader not in e.read_by and (tag is None or e.tag == tag)]
+        for e in shown:
+            e.read_by.add(reader)
+        if shown:
+            atomic_write(path, render_file(head, entries))
+    if not shown:
+        return NO_NEW_ENTRIES + "\n"
+    return "\n".join(format_entry_obj(_unmarked(e)) for e in shown)
+
+
+def read_all(path, reader: str, tag: str | None = None) -> str:
+    """Everything, to orient a reader: the frontmatter, the Project Configuration and the whole
+    discussion, with a divider before the first entry `reader` had not read. With `tag`, only
+    the entries with that tag. Every entry shown is then marked read for `reader`."""
+    _identity(reader, "reader")
+    _check_tag(tag)
+    with file_lock(path):
         head, entries = _load(path)
         shown = [e for e in entries if tag is None or e.tag == tag]
         body = []
@@ -225,12 +220,81 @@ def read_discussion(path, reader: str, since_last_read: bool = False, include_fr
                 body.append(NEW_ENTRIES_DIVIDER + "\n")
                 divided = True
             body.append(format_entry_obj(_unmarked(e)))
-        if not divided:
-            body.append(NO_NEW_ENTRIES + "\n")
+        unread = [e for e in shown if reader not in e.read_by]
+        for e in unread:
+            e.read_by.add(reader)
+        if unread:
+            atomic_write(path, render_file(head, entries))
+    if tag is not None:
+        return "\n".join(body) if body else NO_NEW_ENTRIES + "\n"
     frontmatter, config = _frontmatter_and_config(head)
-    parts = []
-    if include_frontmatter and frontmatter:
-        parts.append(frontmatter + "\n")
-    if include_config and config:
-        parts.append(config + "\n")
+    parts = [p + "\n" for p in (frontmatter, config) if p]
     return "\n".join(parts + body)
+
+
+def _check_tag(tag):
+    if tag is not None and tag not in TAGS:
+        raise ContextFileError(f"unknown topic {tag!r}; known: {sorted(TAGS)}")
+
+
+PROJECT_CONFIGURATION = "project-configuration"
+_PROPERTY_RE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def _frontmatter_bounds(lines: list[str]) -> tuple[int, int]:
+    if not lines or lines[0] != "---":
+        raise ContextFileError("the context file has no frontmatter")
+    for i in range(1, len(lines)):
+        if lines[i] == "---":
+            return 1, i
+    raise ContextFileError("the context file's frontmatter is not closed")
+
+
+def get_property(path, name: str) -> str | None:
+    """A frontmatter property's value (list items one per line), the Project Configuration for
+    `project-configuration`, or None if it is not set."""
+    head, _ = _load(path)
+    if name == PROJECT_CONFIGURATION:
+        config = _frontmatter_and_config(head)[1]
+        return config.split("\n", 1)[1].strip() if config else None
+    if not _PROPERTY_RE.fullmatch(name):
+        raise ContextFileError(f"invalid property name {name!r}")
+    lines = head.split("\n")
+    start, end = _frontmatter_bounds(lines)
+    for i in range(start, end):
+        key, sep, value = lines[i].partition(":")
+        if sep and key == name:
+            value = value.strip()
+            if value:
+                return value
+            items = []
+            for line in lines[i + 1:end]:
+                if not line.startswith("- "):
+                    break
+                items.append(line[2:])
+            return "\n".join(items)
+    return None
+
+
+def set_property(path, name: str, value: str) -> None:
+    """Set a single-line frontmatter property, adding it if it is not there yet."""
+    if not _PROPERTY_RE.fullmatch(name):
+        raise ContextFileError(f"invalid property name {name!r}")
+    if "\n" in value or "\r" in value:
+        raise ContextFileError("a property value must be a single line")
+    with file_lock(path):
+        head, entries = _load(path)
+        lines = head.split("\n")
+        start, end = _frontmatter_bounds(lines)
+        new_line = f"{name}: {value}".rstrip()
+        for i in range(start, end):
+            key, sep, _ = lines[i].partition(":")
+            if sep and key == name:
+                j = i + 1
+                while j < end and lines[j].startswith("- "):
+                    j += 1
+                lines[i:j] = [new_line]
+                break
+        else:
+            lines.insert(end, new_line)
+        atomic_write(path, render_file("\n".join(lines), entries))

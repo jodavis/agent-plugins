@@ -92,6 +92,6 @@ Return a structured prose summary:
 Use the `Skill` tool to invoke your task-specific workflows:
 
 - `refactor-task` — turn a task's working result into a well-designed, convention-compliant one
-- `create-pr-from-context` — create the PR for a work item from the workflow context file, after the refactor pass
+- `create-pr-from-context` — create the PR for a work item from the team chat, after the refactor pass
 - `fix-draft` — address build errors, test failures, or review comments for a work item without a PR yet
 - `fix-pr` — address build errors, test failures, or review comments for a work item with an existing PR

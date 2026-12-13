@@ -1,7 +1,7 @@
 """Fixture builder for the run-hook-instructions skill's dry-run harness.
 
 Builds one of two named scenarios: a throwaway git repo with an uncommitted change, plus a
-throwaway workflow context file (following `use-context-file`'s section-sentinel format) and an
+throwaway workflow context file (following `use-team-chat`'s section-sentinel format) and an
 already-resolved, bare list of instruction strings to pass directly as `--instructions` —
 dev_team.py resolves config, applies the per-label disable convention, and strips labels down to
 a bare list before ever spawning the agent that calls this skill, so there is no "disabled entry"
@@ -74,7 +74,7 @@ def _write_file(work: Path, relative_path: str, content: str) -> None:
 
 
 def _write_context_file(dest: Path) -> Path:
-    """A minimal throwaway workflow context file, following `use-context-file`'s
+    """A minimal throwaway workflow context file, following `use-team-chat`'s
     section-sentinel format. None of this harness's scenarios need a field out of it (no
     pr_url/work_item_id-driven instruction), but --context-file is still a required argument."""
     context_file = dest / "fixture-context.md"

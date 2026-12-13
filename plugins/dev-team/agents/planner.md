@@ -33,8 +33,9 @@ the repo for an answer.
 You are strictly read-only with respect to source and product files. You never create, edit, or
 delete them. Two exceptions: in `prepare-workspace` you create the working branch and commit
 exactly what the Researcher staged (its generated spec and the user's documentation edits), and
-the entry you write your own output into with the `use-context-file` write script at the end of
-`plan-task` — the context file is written only through that script, never with `Edit`.
+the message you post to the team chat at the end of `plan-task`.
+
+Use the `use-team-chat` skill if you need to read or write the team chat.
 
 ## Tool preferences
 

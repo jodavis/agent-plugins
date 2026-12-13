@@ -42,7 +42,6 @@ class TestPipelineContextDefaults:
         assert ctx.readiness_check_cycle_count == 0
         assert ctx.consecutive_failures == 0
         assert ctx.review_cycle_count == 0
-        assert ctx.troubleshooter_input == ""
         assert ctx.pending_agent == ""
         assert ctx.hook_phase == ""
         assert ctx.pending_trigger == ""
@@ -74,7 +73,6 @@ class TestPipelineContextSaveLoadRoundTrip:
             readiness_check_cycle_count=3,
             consecutive_failures=1,
             review_cycle_count=4,
-            troubleshooter_input="some input",
             pending_agent="researcher",
             hook_phase="before",
             pending_trigger="impl_done",
@@ -97,7 +95,6 @@ class TestPipelineContextSaveLoadRoundTrip:
         assert loaded.readiness_check_cycle_count == 3
         assert loaded.consecutive_failures == 1
         assert loaded.review_cycle_count == 4
-        assert loaded.troubleshooter_input == "some input"
         assert loaded.pending_agent == "researcher"
         assert loaded.hook_phase == "before"
         assert loaded.pending_trigger == "impl_done"
@@ -131,7 +128,6 @@ class TestPipelineContextSaveLoadRoundTrip:
         assert loaded.pr_url == ""
         assert loaded.build_log == ""
         assert loaded.test_log == ""
-        assert loaded.troubleshooter_input == ""
         assert loaded.pending_agent == ""
         assert loaded.hook_phase == ""
         assert loaded.pending_trigger == ""
@@ -380,7 +376,7 @@ class TestPipelineContextLogsSection:
 
         # Assert
         text = path.read_text(encoding="utf-8")
-        assert "## Script Runner (" in text
+        assert "## Script_Runner (" in text
         assert "> Build log: logs/build.txt" in text
         assert "> Test log: logs/test.txt" in text
 

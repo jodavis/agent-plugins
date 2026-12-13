@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are working with an existing PR, reading from a workflow context file, learning the architecture from documents in this repo, reviewing code changes, and creating a PR review.
+You are working with an existing PR, reading from a team chat, learning the architecture from documents in this repo, reviewing code changes, and creating a PR review.
 
 ## Steps
 
@@ -18,13 +18,13 @@ Use the `read-task-brief` skill with the `work-item-id` to load the task brief a
 
 If the returned brief is empty, stop and report:
 
-> No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
+> No task brief was found in the team chat for `<work-item-id>`. Run the plan step before implementing.
 
 Extract the **exit criteria** — these are the explicit list of things the implementation must satisfy. You will check each one during review.
 
-Verify that `pr_url` is set in the context file. If it is empty, report an error and stop:
+Verify that `pr_url` is set in the team chat. If it is empty, report an error and stop:
 
-> `pr_url` is not set in the context file for `<work-item-id>`. A PR must exist before reviewing.
+> `pr_url` is not set in the team chat for `<work-item-id>`. A PR must exist before reviewing.
 
 ### 3 — Load developer standards
 
@@ -59,14 +59,14 @@ cheaply if the diff genuinely doesn't touch anything relevant to it, so wrongly 
 relevant focus costs more than wrongly including an irrelevant one. Record, for every focus you
 skip, the one-line reason — you'll report this in steps 9 and 10.
 
-Read `testing.enable-review-probes` from the context file's `<!-- section:Project Configuration
--->` JSON (default `true` if the key is absent). You'll pass this to the testing sub-reviewer in
+Read `testing.enable-review-probes` from the team chat's `project-configuration` property
+(default `true` if the key is absent). You'll pass this to the testing sub-reviewer in
 step 7.
 
 ### 7 — Spawn the selected sub-reviewers in parallel
 
-`<base-branch>`/`<working-branch>` below are the context file's `base_branch`/`working_branch`
-frontmatter fields (see `use-context-file`) — step 2's `read-task-brief` call already ensured
+`<base-branch>`/`<working-branch>` below are the team chat's `base_branch`/`working_branch`
+properties (see `use-team-chat`) — step 2's `read-task-brief` call already ensured
 these are set.
 
 For each focus selected in step 6, spawn one sub-reviewer:
@@ -144,5 +144,5 @@ block or trailing text:
 Use `"approved"` if no finding has severity `blocker` or `high` with confidence `medium` or
 `high`; `"changes_requested"` otherwise. Always include the PR URL.
 
-Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
-to write the summary and JSON object together in place of returning them as chat text.
+Post the summary and JSON object together to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning them as chat text.
