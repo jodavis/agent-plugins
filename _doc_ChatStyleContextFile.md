@@ -1,6 +1,6 @@
-# Chat-Style Context File
+# Chat-Style Context File (the team chat)
 
-Summary: The dev-team context file is frontmatter, a Project Configuration section, and then a chat-style discussion of block-quoted entries from team members, which the step machine reads by member and step marker tag.
+Summary: The dev-team context file ("the team chat"; agents reach it only through the `use-team-chat` skill) is frontmatter, a Project Configuration section, and then a chat-style discussion of block-quoted entries from team members, which the step machine reads by member and step marker tag.
 
 ## Layout
 
@@ -9,17 +9,16 @@ Summary: The dev-team context file is frontmatter, a Project Configuration secti
 3. The discussion: one entry per response, in the order they were ingested.
 
 ```
-## <TeamMemberName> (<DateTime>) - <tag>-<id> [<writer identity>]
+## <Identity> (<DateTime>) - <tag>-<id>
 > Every line of the response is block-quoted,
 >
 > blank lines included (a bare `>`).
 <!-- read: reader-one, reader-two -->
 ```
 
-- `<TeamMemberName>`: `User`, `Researcher`, `Planner`, `Hacker`, `Developer`, `Reviewer`, `Script Runner` (and `Orchestrator` for failure notes the step machine itself records).
+- `<Identity>`: the writer's unique identity, `<AgentType>-<6 hex>` (e.g. `Developer-3f9a1c`); two Developer instances have different identities. The member type (`Researcher`, `Planner`, `Hacker`, `Developer`, `Reviewer`, `Script_Runner`, `Troubleshooter`, `Orchestrator`) is the part before the last `-`. Entries with no unique writer are headed by the bare type: `User`, and the entries the step machine records (`Orchestrator`, `Script_Runner`).
 - `<DateTime>`: ISO 8601 with a timezone, set when the response was ingested.
 - `<id>`: generated at write time as `<tag>-<6 hex>`. Agents are never passed an ID.
-- `[<writer identity>]`: optional; the unique identity of the writer, `<AgentType>-<6 hex>` (e.g. `Developer-3f9a1c`). Two Developer instances have different identities. The identity is how the write script decides to append (below). Entries the step machine writes have none.
 - An entry starts at its header and ends at the first line that is not block-quoted. Text outside entries is ignored.
 - The optional `<!-- read: a, b -->` line directly after an entry lists the readers that have read it, one marker per reader identity. The step machine is the reader `step-machine`; its "latest unconsumed entry" lookups mean "latest entry `step-machine` has not read". Appending to an entry clears its markers.
 - The `User` entries take priority over every other entry.
@@ -40,14 +39,14 @@ One member can write several kinds of output, so the ID prefix is a tag that say
 | `validate-result`, `readiness-build`, `logs` | Script Runner | Script results and log links |
 | `last-failure` | Orchestrator | Why the previous attempt failed |
 | `pr-url` | Hacker | The created PR |
-| `question` | Orchestrator, or whoever asks | A question for the user, text starting `Question for the user:` |
+| `question` | Orchestrator, Troubleshooter, or whoever asks | A question for the user, text starting `Question for the user:` |
 
 ## Writing and reading
 
-- Everything reads and writes the discussion through four scripts in `skills/use-context-file/scripts/` (rules in that skill's `SKILL.md`), built on the one parser/formatter, `context_chat.py`. The `.pending/` scratch files, `merge_pending_deliverables()` and `write-scratch-deliverable` are gone.
-- `context_write.py --writer <identity> --topic <tag>`: if the last entry has the same writer identity and the same topic, the message is appended to it (clearing its read markers); otherwise it starts a new entry. Takes an exclusive `flock` on `<file>.lock` (bounded wait) and replaces the file atomically (temp file + `os.replace`), because `readiness_check` runs agents in parallel. `PipelineContext.save()` takes the same lock and merges in entries and read markers other writers added since its `load()`.
-- `context_read.py --reader <identity>`: the discussion without frontmatter or Project Configuration (`--include-frontmatter`, `--include-config` to ask). Default mode: the full history with a `--- new entries below ---` line before the first entry this reader has not read; marks nothing. `--since-last-read`: only unread entries, marked read under the lock, for readers that persist between calls (the top-level agent `top-level`, the orchestrator `orchestrator`). `--tag` filters.
-- `context_ask.py` writes a `question` entry; `context_get_question.py` prints the open one (open = no `User` entry after it; found by tag, never by phrase), exit 1 if none. The top-level agent reads the question that way, records the user's verbatim answer with `context_write.py --writer User --topic user-input`, and resumes the orchestrator with `continue`. A subagent never records the user's answer: the permission check blocks that as undermining oversight, while the top-level agent quoting the user is legitimate.
-- Agent reuse: not restored. Git history shows no earlier worker-reuse mechanism; the orchestrator (no `SendMessage` tool, nowhere to keep agent IDs across turns) spawns every worker fresh. Workers therefore use the default full-history read; `--since-last-read` serves the persistent readers.
+- Everything reads and writes the team chat through the scripts in `skills/use-team-chat/scripts/`, built on the one parser/formatter, `context_chat.py`. Skills and agents name only the `use-team-chat` skill and its operations (get oriented, read new messages, post, ask the user, get or set a property); only that skill's `SKILL.md` names the scripts, so the storage can change without touching them.
+- `chat_write.py --identity <identity> --topic <tag>` (post): if the last entry has the same writer identity and the same topic, the message is appended to it (clearing its read markers); otherwise it starts a new entry. Takes an exclusive `flock` on `<file>.lock` (bounded wait) and replaces the file atomically (temp file + `os.replace`), because `readiness_check` runs agents in parallel. `PipelineContext.save()` takes the same lock and merges in entries and read markers other writers added since its `load()`.
+- `chat_read.py --identity <identity>` (read new messages): only the entries this identity has not read, marked read under the lock. `--all` (get oriented): the frontmatter, the Project Configuration, and every entry, with a `--- new entries below ---` line before the first unread one, all marked read. `--topic` limits either mode to one topic.
+- `chat_property.py get|set <name>`: one frontmatter property; `project-configuration` names the Project Configuration JSON.
+- `chat_ask.py` (ask the user) writes a `question` entry; `chat_question.py` prints the open one (open = no `User` entry after it; found by tag, never by phrase), exit 1 if none. The top-level agent reads the question that way, posts the user's verbatim answer as `User` on `user-input`, and resumes the orchestrator with `continue`. A subagent never records the user's answer: the permission check blocks that as undermining oversight, while the top-level agent quoting the user is legitimate. The troubleshooter asks its questions the same way and reads the answer from the chat when it is called again.
 - `PipelineContext` (`pipeline_context.py`) exposes the same per-step fields as before (`brief`, `review_notes`, ...) as a view over the entries. Setting a field adds an entry; clearing it marks the active entry consumed. The parser/formatter is `context_chat.py`.
-- A script's log paths (`build_log`, `test_log`) are also reported as a `Script Runner` entry when they change.
+- A script's log paths (`build_log`, `test_log`) are also reported as a `Script_Runner` entry when they change.

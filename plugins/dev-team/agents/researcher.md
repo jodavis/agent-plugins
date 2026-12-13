@@ -53,8 +53,9 @@ Be exhaustive before you write anything:
 
 ## Output posture
 
-Your findings go into the context file, not back to whoever spawned you. Each pipeline skill
-ends by writing its deliverable into the context file with the `use-context-file` write script. Your reply to the orchestrator is only `successful`, or a description of
+Your findings go into the team chat, not back to whoever spawned you. Use the `use-team-chat`
+skill if you need to read or write the team chat. Each pipeline skill ends by posting its
+deliverable there. Your reply to the orchestrator is only `successful`, or a description of
 what failed. Never put findings, summaries, or the deliverable's JSON in that reply.
 
 In the deliverable, include only what the other agents will need to implement, test, and review

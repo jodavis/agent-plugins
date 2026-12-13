@@ -80,7 +80,7 @@ Researcher runs again.
 `tracked_work_item: false`, and `work_item_id` is a natural slug that names the context file, the
 branch (`dev/<alias>/<slug>`, based on the default branch), and the PR. Running `/implement`
 again with the same request, or with the slug itself, resumes the existing run instead of
-starting a new one. Work-item operations are skipped (`use-context-file`, `run-hook-instructions`,
+starting a new one. Work-item operations are skipped (`use-team-chat`, `run-hook-instructions`,
 `create-pr`).
 
 ## Tools

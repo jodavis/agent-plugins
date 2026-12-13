@@ -1,9 +1,11 @@
-"""Chat-style context file entries.
+"""Team chat entries: the format of the discussion in a dev-team context file.
 
 The body of a dev-team context file is a discussion between team members. Each response is
-one entry:
+one entry, headed by the unique identity of its writer (`<AgentType>-<hex>`, e.g.
+`Developer-3f9a1c`; `User`, or a bare type such as `Script_Runner` for entries the step machine
+writes). The member type comes from the identity:
 
-    ## <MemberName> (<ISO DateTime>) - <UniqueID>
+    ## <identity> (<ISO DateTime>) - <UniqueID>
     > first line of the response
     >
     > more of the response
@@ -11,8 +13,7 @@ one entry:
 Every line of the response is block-quoted (blank lines become a bare `>`). An entry begins at
 a header line and ends at the first line that is not block-quoted. A line
 `<!-- read: <reader>, <reader> -->` directly after the quote lists the readers that have read the
-entry (the step machine is the reader `step-machine`). The header may end with ` [<writer identity>]`, the unique identity
-(`Developer-3f9a1c`) of the agent that wrote it. Anything else between entries is ignored.
+entry (the step machine is the reader `step-machine`). Anything else between entries is ignored.
 
 Step marker: one member can write several kinds of output (the Researcher writes spec research
 and readiness-check research), so the UniqueID is `<tag>-<hash>`. The tag (see TAGS)
@@ -29,9 +30,7 @@ import tempfile
 import time
 import uuid
 
-HEADER_RE = re.compile(
-    r"^## (?P<name>[^()]+?) \((?P<ts>[^)]+)\) - (?P<id>\S+)(?: \[(?P<writer>[^\]]+)\])?$"
-)
+HEADER_RE = re.compile(r"^## (?P<identity>[A-Za-z0-9][A-Za-z0-9_.-]*) \((?P<ts>[^)]+)\) - (?P<id>\S+)$")
 READ_MARKER_RE = re.compile(r"^<!-- read: (?P<readers>.*) -->$")
 STEP_MACHINE = "step-machine"
 LOCK_TIMEOUT_SECONDS = 30.0
@@ -57,16 +56,20 @@ TAGS = {
     "question": "Orchestrator",
 }
 TAG_MEMBERS = dict(TAGS)
-MEMBERS = frozenset(TAG_MEMBERS.values())
+# Every team member that may write: the tag owners plus the Troubleshooter, which asks the user
+# its questions in the chat like everyone else.
+MEMBERS = frozenset(TAG_MEMBERS.values()) | {"Troubleshooter"}
 
 
 class Entry:
     def __init__(self, name, timestamp, id, text, consumed=False, writer="", read_by=()):
+        """`name` is the member type (e.g. `Script Runner`); `writer` the writer's identity,
+        defaulting to the type itself (`Script_Runner`) for entries with no unique writer."""
         self.name = name
         self.timestamp = timestamp
         self.id = id
         self.text = text
-        self.writer = writer
+        self.writer = writer or name.replace(" ", "_")
         self.read_by = set(read_by)
         if consumed:
             self.read_by.add(STEP_MACHINE)
@@ -106,16 +109,13 @@ def new_id(tag: str = "") -> str:
 def format_entry(name: str, timestamp: str, entry_id: str, text: str, consumed: bool = False,
                  writer: str = "", read_by=()) -> str:
     readers = set(read_by)
-    if writer:
-        check_identity(writer, "writer")
     for reader in readers:
         check_identity(reader, "reader")
     if consumed:
         readers.add(STEP_MACHINE)
-    header = f"## {name} ({timestamp}) - {entry_id}"
-    if writer and writer != name:
-        header += f" [{writer}]"
-    lines = [header]
+    identity = writer or name.replace(" ", "_")
+    check_identity(identity, "writer")
+    lines = [f"## {identity} ({timestamp}) - {entry_id}"]
     for line in text.strip("\n").split("\n"):
         lines.append(f"> {line}" if line != "" else ">")
     if readers:
@@ -150,8 +150,9 @@ def parse_entries(body: str) -> list[Entry]:
             if rm:
                 read_by = {r.strip() for r in rm["readers"].split(",") if r.strip()}
                 i += 1
-        entries.append(Entry(m["name"], m["ts"], m["id"], "\n".join(text_lines),
-                             writer=m["writer"] or "", read_by=read_by))
+        identity = m["identity"]
+        entries.append(Entry(writer_member(identity), m["ts"], m["id"], "\n".join(text_lines),
+                             writer=identity, read_by=read_by))
     return entries
 
 

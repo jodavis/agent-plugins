@@ -13,7 +13,6 @@ test_log:
 readiness_check_cycle_count: 0
 consecutive_failures: 0
 review_cycle_count: 0
-troubleshooter_input:
 pending_agent:
 tracked_work_item: {tracked_work_item}
 plan_file: {plan_file}

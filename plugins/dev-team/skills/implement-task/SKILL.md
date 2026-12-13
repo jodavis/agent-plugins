@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are reading the workflow context file to find a task brief, dispatching each in-scope
+You are reading the team chat to find a task brief, dispatching each in-scope
 component to the skill that matches its testing tier, triaging any exit-criteria work that
 isn't captured by a declared component, and committing changes locally to the repo.
 
@@ -20,8 +20,8 @@ about style or design.
 
 ### 1 — Get information about the current task
 
-Use the `use-context-file` skill with the argument this skill received (a `work-item-id` or a
-context-file path) to resolve, initialize, and read the context file. This determines
+Use the `use-team-chat` skill to read and write the team chat for the argument this skill
+received (a `work-item-id` or a context-file path), and get oriented in it. This determines
 `work-item-id` directly.
 
 ### 2 — Get the task brief
@@ -30,7 +30,7 @@ Use the `read-task-brief` skill with the `work-item-id` to load the task brief a
 
 If the returned brief is empty, stop and report:
 
-> No task brief was found in the context file for `<work-item-id>`. Run the plan step before implementing.
+> No task brief was found in the team chat for `<work-item-id>`. Run the plan step before implementing.
 
 **IMPORTANT**: In this workflow, full validation is the responsibility of another agent. Build and test only the code you modified — do not run the full validation suite. Coding-convention and design-quality compliance is also the responsibility of another agent; focus on making the brief's exit criteria work.
 
@@ -152,8 +152,8 @@ Feature file path(s) and scenario title(s) for all new or modified Gherkin scena
 Any ambiguity notes recorded while implementing a component (declared or ad hoc) or during this
 skill's own step 6 triage, for human review after the fact. Omit this section if there are none.
 
-Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
-to write this summary in place of returning it as chat text.
+Post this summary to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text.
 
 ## Skills
 

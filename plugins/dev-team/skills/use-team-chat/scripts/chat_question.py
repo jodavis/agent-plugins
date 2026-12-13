@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Print the open question of a dev-team context file, if any.
-
-  context_get_question.py --context-file <path>
-
-Prints JSON `{"id": ..., "question": ...}` and exits 0 when a `question` entry has no `User`
-entry after it. Prints nothing and exits 1 when no question is open. Exit 2 on a bad file."""
+"""Print the question waiting for the user, if any.
+  chat_question.py --context-file <path>
+Prints JSON `{"id": ..., "asked_by": ..., "question": ...}` and exits 0 when a question is
+waiting; prints nothing and exits 1 when none is. Exit 2 on a bad file."""
 
 import argparse
 import json
 import sys
 
-from context_file import ContextFileError, get_open_question, question_text
+from team_chat import ContextFileError, get_open_question, question_text
 
 
 def main(argv=None) -> int:
@@ -19,12 +17,12 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     try:
         entry = get_open_question(args.context_file)
-    except ContextFileError as e:
+    except (ContextFileError, OSError, UnicodeDecodeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     if entry is None:
         return 1
-    print(json.dumps({"id": entry.id, "question": question_text(entry)}))
+    print(json.dumps({"id": entry.id, "asked_by": entry.writer, "question": question_text(entry)}))
     return 0
 
 

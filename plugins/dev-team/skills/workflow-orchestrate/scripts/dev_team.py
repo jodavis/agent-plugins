@@ -22,8 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from context_chat import parse_entries
-from pipeline_context import PipelineContext
+from pipeline_context import PipelineContext  # also puts use-team-chat/scripts on sys.path
+from context_chat import parse_entries  # noqa: E402
 
 # Reconfigure stdout/stderr to UTF-8 early so that Unicode characters in agent
 # output (e.g. arrows, bullets) don't crash on Windows cp1252 terminals.
@@ -485,8 +485,8 @@ class ResearchStep(Step):
     - An unusable result (unparseable, or no `spec_path`): the Researcher runs again, counting
       a consecutive failure so a stuck loop reaches the troubleshooter.
 
-    The step records each question as a `question` entry (so `context_get_question.py` finds
-    it); the top-level agent writes the user's reply as a `User` entry tagged `user-input`, and
+    The step records each question as a `question` entry (the question waiting for the
+    user); the top-level agent writes the user's reply as a `User` entry tagged `user-input`, and
     replies and the question they answer are appended to the spec feedback."""
 
     handles = "researching"

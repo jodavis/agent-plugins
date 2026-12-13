@@ -73,17 +73,17 @@ git rev-parse --abbrev-ref HEAD
 
 Take the last `/`-separated segment and extract `<task_work_item_id>` from it the same way
 `detect_next_stack_event.py`'s `_WORK_ITEM_ID_RE` does (the `[A-Za-z]+-\d+` prefix, falling back
-to the whole segment if it doesn't match), then use the `use-context-file` skill to read that
-id's own context file. Read its `parent_work_item` field — that is `<epic-id>`. If it's empty,
+to the whole segment if it doesn't match), then get the `parent_work_item` property from that
+id's own team chat (see `use-team-chat`) — that is `<epic-id>`. If it's empty,
 this is a **hard stop**: report that the current branch has no recorded epic to derive an epic id
 from, rather than guessing. The most common cause is being checked out on the epic's own trunk
 branch instead of a task branch (`gh-stack` doesn't consider the trunk a stack member, and a
-trunk's own context file has no `parent_work_item` pointing anywhere) — mention this in the
+trunk's own team chat has no `parent_work_item` pointing anywhere) — mention this in the
 report, and that the user should `gh stack checkout <pr-number-or-branch>` onto a member branch
 first, then re-invoke `/watch-stack`.
 
 With `<epic-id>` now known, use the `create-context-file` skill with it to locate and create (if
-necessary) the epic's own context file — per the spec's own Interfaces note, this monitor's
+necessary) the epic's own team chat — per the spec's own Interfaces note, this monitor's
 bookkeeping lives on the epic/feature-work-item's tracked record, not any single task's context
 file, since one session now spans every task in the stack. This worktree is already on a real
 stack member branch (that's how `<epic-id>` was just derived), so there is nothing further to
@@ -125,30 +125,29 @@ run the troubleshooter agent (see "Running the troubleshooter agent" below) with
   success: every task in the epic's target set has merged and the monitor has stopped.
 - **`{"task_work_item_id", "event": "review_comment" | "ci_failure"}`** — a review comment or CI
   failure fired for that task. `stack_pr_poll.py` has already checked out that task's own branch
-  itself — no checkout of your own is needed. Use the `use-context-file` skill to compute that
-  task's own context file path (`<task_context_file>`), then spawn `fix-pr` against it (nested,
+  itself — no checkout of your own is needed. Find that task's team chat with the
+  `use-team-chat` skill (`<task_context_file>`), then spawn `fix-pr` against it (nested,
   via the developer agent):
   ```
   Agent(
     subagent_type: "dev-team:developer",
     prompt: "Invoke the `workflow-worker` skill with arguments:
   --context-file <task_context_file>
-  --writer Developer-<fresh 6 hex>
+  --identity Developer-<fresh 6 hex>
   --topic work
   --skill fix-pr
   --skill-args <task_work_item_id>"
   )
   ```
-  `--writer Developer-<id> --topic work` appends a Developer chat entry to that task's own context file, after the
-  pre-hand-off pipeline's own entries (the context file is append-only, so no numbering is needed). If the spawn reports anything other than `successful`, run the
+  The Developer posts its result to that task's team chat on the `work` topic. If the spawn reports anything other than `successful`, run the
   troubleshooter agent with problem `"monitor-prs step 2b: fix-pr spawn for task
   <task_work_item_id> reported <status>"` — do not retry automatically yourself. Otherwise,
   return to step 2a.
 - **`{"task_work_item_id", "event": "human_comment"}`** — someone other than this pipeline's own
   automation account (the `gh` identity `pr_event_detector.py` checked) posted a new PR comment.
   This needs a personal response, not an automatic fix — **never spawn `fix-pr` for this event**.
-  Use the `use-context-file` skill to compute that task's own context file path
-  (`<task_context_file>`) and read `pr_url` from it, then call `PushNotification` with a message
+  Find that task's team chat with the `use-team-chat` skill
+  (`<task_context_file>`) and get its `pr_url` property, then call `PushNotification` with a message
   naming the task and PR, e.g. `"Human comment on <task_work_item_id>'s PR needs a response:
   <pr_url>"`. `pr_event_detector.py` already advanced `last_seen_review_comment_id` past this
   comment, so it won't re-fire on the next poll. A human comment doesn't block the rest of the
@@ -184,8 +183,7 @@ If the returned brief is empty, run the troubleshooter agent with problem `"moni
 brief found for conflicting task <conflicting_task_id>"` rather than proceeding without the
 context `resolve-rebase-conflict` needs.
 
-Use the `use-context-file` skill to compute that task's own context file path
-(`<task_context_file>`).
+Find that task's team chat with the `use-team-chat` skill (`<task_context_file>`).
 
 Spawn the developer agent, nested, with no `isolation` of its own — it inherits this session's
 own worktree cwd, where the rebase is already left in progress:
@@ -195,7 +193,7 @@ Agent(
   subagent_type: "dev-team:developer",
   prompt: "Invoke the `workflow-worker` skill with arguments:
 --context-file <task_context_file>
---writer Developer-<fresh 6 hex>
+--identity Developer-<fresh 6 hex>
   --topic work
 --skill resolve-rebase-conflict
 --skill-args <task's brief/spec context text>"
@@ -242,13 +240,13 @@ Several points above say to "run the troubleshooter agent" for a specific proble
 of stopping outright — just like `workflow-orchestrate` and `concurrent-orchestrate` do for their
 own pipeline anomalies, this keeps the actual debugging investigation, and any bug it files,
 out of the top-level session's own context. Every one of those points is reached after step 1 has
-resolved the epic's own context file, so it's always available to pass along:
+resolved the epic's own team chat, so it's always available to pass along:
 
 ```
 Agent(
   subagent_type="dev-team:troubleshooter",
   prompt="""Invoke the `dev-team:workflow-troubleshoot` skill with arguments:
---context-file <epic's own context file, resolved in step 1>
+--context-file <epic's own team chat, resolved in step 1>
 --problem "<the problem string that point named>"
 """
 )
@@ -261,14 +259,14 @@ Handle the outcome (a JSON object with an `action` field):
   second time for the same occurrence. This bounds the loop to one retry per occurrence.
 - `"terminate"` — report the reason to the user and stop this agent entirely, the same as any
   other hard stop.
-- `"needs_user_input"` — `AskUserQuestion` is unavailable here (see "Never attempt to" above);
-  stop and report the troubleshooter's question in detail so it surfaces via the harness's
-  background-task notification, the same way step 3's `"unresolved"` case does. A human answers
-  by writing the answer to the epic's context file's `troubleshooter_input` field (the same
-  mechanism `concurrent-orchestrate`'s own troubleshooter handling documents) and resuming this
-  same agent via `SendMessage`.
+- `"needs_user_input"` — the troubleshooter asked its question in the epic's team chat.
+  `AskUserQuestion` is unavailable here (see "Never attempt to" above); stop and report that a
+  question is waiting so it surfaces via the harness's background-task notification, the same way
+  step 3's `"unresolved"` case does. The top-level agent gets the question from the team chat,
+  posts the user's answer there as the `User`, and resumes this same agent via `SendMessage`;
+  then call the troubleshooter again.
 
-This dispatch needs the epic's own context file, so it's never available before step 1 resolves
+This dispatch needs the epic's own team chat, so it's never available before step 1 resolves
 it — step 1's own epic-derivation hard stop (a usage issue, not a pipeline bug: the current
 branch itself has no recorded epic to derive one from) stays a plain hard stop regardless.
 
@@ -302,7 +300,7 @@ own bounded window; no additional wait is needed here.
 
 If the script exits non-zero, it prints a clear `Error: ...` message to stderr instead of JSON —
 this is a **hard stop**: stop immediately and report that error in detail. Unlike stack mode's
-equivalent failures, there is no context file naturally in hand yet at this point to route
+equivalent failures, there is no team chat naturally in hand yet at this point to route
 through the troubleshooter (PR mode has no epic, and this failure isn't about any one PR in
 particular) — see "Running the troubleshooter agent" below for the one PR-mode case that *does*
 route through it.
@@ -313,29 +311,28 @@ route through it.
   worktree of this monitor's own to clean up (see this section's own intro above).
 - **`{"task_work_item_id", "event": "review_comment" | "ci_failure"}`** — a review comment or CI
   failure fired for that PR. `pr_list_poll.py` has already checked out that PR's own branch
-  itself — no checkout of your own is needed. Use the `use-context-file` skill to compute that
-  task's own context file path (`<task_context_file>`), then spawn `fix-pr` against it (nested,
+  itself — no checkout of your own is needed. Find that task's team chat with the
+  `use-team-chat` skill (`<task_context_file>`), then spawn `fix-pr` against it (nested,
   via the developer agent):
   ```
   Agent(
     subagent_type: "dev-team:developer",
     prompt: "Invoke the `workflow-worker` skill with arguments:
   --context-file <task_context_file>
-  --writer Developer-<fresh 6 hex>
+  --identity Developer-<fresh 6 hex>
   --topic work
   --skill fix-pr
   --skill-args <task_work_item_id>"
   )
   ```
-  `--writer Developer-<id> --topic work` appends a Developer chat entry to that task's own context file (the context
-  file is append-only, so no numbering is needed). If the spawn reports anything other than
+  The Developer posts its result to that task's team chat on the `work` topic. If the spawn reports anything other than
   `successful`, run the troubleshooter agent (see "Running the troubleshooter agent" below,
   PR-mode case) with problem `"monitor-prs PR mode: fix-pr spawn for task <task_work_item_id>
   reported <status>"` — do not retry automatically yourself. Otherwise, return to 1a.
 - **`{"task_work_item_id", "event": "human_comment"}`** — someone other than this pipeline's own
   automation account posted a new PR comment. This needs a personal response, not an automatic
-  fix — **never spawn `fix-pr` for this event**. Use the `use-context-file` skill to compute that
-  task's own context file path (`<task_context_file>`) and read `pr_url` from it, then call
+  fix — **never spawn `fix-pr` for this event**. Find that task's team chat with the
+  `use-team-chat` skill (`<task_context_file>`) and get its `pr_url` property, then call
   `PushNotification` with a message naming the task and PR, e.g. `"Human comment on
   <task_work_item_id>'s PR needs a response: <pr_url>"`. Return to 1a immediately afterward — do
   not stop this agent.
@@ -346,17 +343,17 @@ route through it.
 Several points above say to "run the troubleshooter agent" for a specific problem string, instead
 of stopping outright — just like `workflow-orchestrate` and `concurrent-orchestrate` do for their
 own pipeline anomalies, this keeps the actual debugging investigation, and any bug it files,
-out of the top-level session's own context. The context file passed along differs by mode, since
+out of the top-level session's own context. The team chat passed along differs by mode, since
 the two modes have different bookkeeping records available:
 
 **Stack mode** — every point that dispatches the troubleshooter is reached after step 1 has
-resolved the epic's own context file, so it's always available to pass along:
+resolved the epic's own team chat, so it's always available to pass along:
 
 ```
 Agent(
   subagent_type="dev-team:troubleshooter",
   prompt="""Invoke the `dev-team:workflow-troubleshoot` skill with arguments:
---context-file <epic's own context file, resolved in step 1>
+--context-file <epic's own team chat, resolved in step 1>
 --problem "<the problem string that point named>"
 """
 )
@@ -364,9 +361,9 @@ Agent(
 
 Step 1's own epic-derivation hard stop (a usage issue, not a pipeline bug: the current branch
 itself has no recorded epic to derive one from) stays a plain hard stop regardless — it has no
-epic context file in hand yet.
+epic team chat in hand yet.
 
-**PR mode** — there is no epic context file at all in this mode. The only point that dispatches
+**PR mode** — there is no epic team chat at all in this mode. The only point that dispatches
 the troubleshooter (1b's fix-pr spawn failure) already has the *relevant task's own* context
 file in hand — pass that instead:
 
@@ -380,8 +377,8 @@ Agent(
 )
 ```
 
-`pr_list_poll.py` itself failing (1a) has no single task's context file naturally in hand — that
-case stays a plain hard stop rather than manufacturing a context file to hand the troubleshooter.
+`pr_list_poll.py` itself failing (1a) has no single task's team chat naturally in hand — that
+case stays a plain hard stop rather than manufacturing a team chat to hand the troubleshooter.
 
 **Handling the outcome is identical in both modes** (a JSON object with an `action` field):
 - `"continue"` — the troubleshooter applied a fix. Retry exactly the operation that triggered this
@@ -390,22 +387,22 @@ case stays a plain hard stop rather than manufacturing a context file to hand th
   second time for the same occurrence. This bounds the loop to one retry per occurrence.
 - `"terminate"` — report the reason to the user and stop this agent entirely, the same as any
   other hard stop.
-- `"needs_user_input"` — `AskUserQuestion` is unavailable here (see "Never attempt to" above);
-  stop and report the troubleshooter's question in detail so it surfaces via the harness's
-  background-task notification, the same way stack mode's step 3 `"unresolved"` case does. A
-  human answers by writing the answer to the context file's `troubleshooter_input` field (the
-  same mechanism `concurrent-orchestrate`'s own troubleshooter handling documents) and resuming
-  this same agent via `SendMessage`.
+- `"needs_user_input"` — the troubleshooter asked its question in the team chat.
+  `AskUserQuestion` is unavailable here (see "Never attempt to" above); stop and report that a
+  question is waiting so it surfaces via the harness's background-task notification, the same way
+  stack mode's step 3 `"unresolved"` case does. The top-level agent gets the question from the team
+  chat, posts the user's answer there as the `User`, and resumes this same agent via
+  `SendMessage`; then call the troubleshooter again.
 
 ## Skills
 
-- `create-context-file` — stack mode: locating and creating the epic's own context file
-- `use-context-file` — stack mode: reading the epic's own context file's `parent_work_item`
-  field, and (both modes) computing a task's own context file path for
-  `fix-pr`/`resolve-rebase-conflict` spawns
+- `create-context-file` — stack mode: locating and creating the epic's own team chat
+- `use-team-chat` — reading and writing the team chats: stack mode's `parent_work_item`
+  lookup, and (both modes) finding a task's team chat for `fix-pr`/`resolve-rebase-conflict`
+  spawns
 - `read-task-brief` — sourcing the brief/spec context `resolve-rebase-conflict` needs as its
   argument for the currently-conflicting task (stack mode only)
-- `workflow-worker` — the mediated spawn pattern (`--context-file`/`--writer`/`--topic`/`--skill`/
+- `workflow-worker` — the mediated spawn pattern (`--context-file`/`--identity`/`--topic`/`--skill`/
   `--skill-args`) for nested `fix-pr` (both modes) and `resolve-rebase-conflict` (stack mode only)
   calls
 - `workflow-troubleshoot` (via the `dev-team:troubleshooter` agent) — diagnosing and logging an

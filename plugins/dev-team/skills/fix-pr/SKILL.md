@@ -4,7 +4,7 @@ user-invocable: false
 description: Only use when instructed.
 ---
 
-You are working with an existing GitHub PR, reading from the workflow context file, fixing issues in existing code, and committing changes locally to the repo.
+You are working with an existing GitHub PR, reading from the team chat, fixing issues in existing code, and committing changes locally to the repo.
 
 ## Steps
 
@@ -15,11 +15,11 @@ Use the `identify-work-item` skill to determine the `work-item-id` from the user
 ### 2 — Read the task brief
 
 Use the `read-task-brief` skill with the `work-item-id` to load the original task brief and work
-summary from the context file, and ensure the working branch is set up. This context explains
+summary from the team chat, and ensure the working branch is set up. This context explains
 what was built and why.
 
 **If the returned brief is empty** (#233 — a task implemented outside the dev-team pipeline
-entirely has no context file brief to read): synthesize the equivalent context directly from the
+entirely has no team chat brief to read): synthesize the equivalent context directly from the
 PR itself instead of stopping. Use `work-with-pr` to fetch the PR's own description
 (`mcp__plugin_github_github__pull_request_read(method="get", ...)`, `title`/`body`) and diff
 (`get_diff`) — the PR description explains what was built and why in place of a Researcher
@@ -79,10 +79,8 @@ account for them now:
 gh api "repos/<owner>/<repo>/pulls/<number>/comments" --jq '[.[].id] | max // empty'
 ```
 
-(`<owner>`, `<repo>`, `<number>` — the same values you parsed from `pr_url` for step 4.) Write the
-result to the context file's `last_seen_review_comment_id` frontmatter field via the
-`use-context-file` skill — it already exists there (whatever `review_comment` event triggered this
-run set it before spawning you), so this is a straightforward existing-line update.
+(`<owner>`, `<repo>`, `<number>` — the same values you parsed from `pr_url` for step 4.) Set the
+team chat's `last_seen_review_comment_id` property to the result (see `use-team-chat`).
 
 ### 7 — Self-review
 
@@ -91,5 +89,5 @@ Review the diff for unintended scope, missed issues, and convention violations.
 ### 8 — Report
 
 Compose a fix summary as structured prose: for each issue, one sentence describing what was
-changed and why. Use the `use-context-file` write script (`context_write.py --context-file <context-file> --writer <writer> --topic <topic>`, content on stdin; `<writer>` and `<topic>` come from `workflow-worker`)
-to write it in place of returning it as chat text.
+changed and why. Post it to the team chat as `<identity>` on `<topic>` (both come from
+`workflow-worker`) instead of returning it as chat text.

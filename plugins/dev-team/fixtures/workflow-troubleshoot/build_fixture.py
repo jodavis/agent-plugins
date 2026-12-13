@@ -2,7 +2,7 @@
 
 Builds one of seven named scenarios: a local clone of a dedicated, disposable GitHub repo
 (standing in for `<skill-dir>`'s resolved plugin checkout — see `workflow-troubleshoot`'s "Before
-diagnosing" section), a throwaway workflow context file (following `use-context-file`'s
+diagnosing" section), a throwaway workflow context file (following `use-team-chat`'s
 section-sentinel format, carrying a `Project Configuration` section with this scenario's
 `troubleshooter.can-fix`/`can-push-fix` flags), and — for the match scenarios — real issues (and,
 for the linked-PR/stacked-PR scenarios, real branches/PRs) seeded on that disposable repo via the
@@ -196,7 +196,7 @@ def _write_context_file(
     failing_section_name: str = "Implementation Summary",
     failing_section_body: str = "",
 ) -> Path:
-    """A throwaway workflow context file, following `use-context-file`'s section-sentinel
+    """A throwaway workflow context file, following `use-team-chat`'s section-sentinel
     format, carrying the failing pipeline state "Diagnosis steps" reads plus a minimal
     `Project Configuration` section carrying this scenario's `troubleshooter.can-fix`/
     `can-push-fix` flags (the same shape `init-context-file.py` writes in the real pipeline)."""
@@ -209,7 +209,6 @@ def _write_context_file(
         "work_item_id: FIZZLE-1\n"
         "spec_path: \n"
         "state: implementing\n"
-        "troubleshooter_input: \n"
         f"pending_agent: {pending_agent}\n"
         f"consecutive_failures: {consecutive_failures}\n"
         "readiness_check_cycle_count: 0\n"

@@ -37,10 +37,8 @@ _MERGE_CONFIG_SCRIPTS_DIR = (
     Path(__file__).resolve().parent.parent.parent / "get-project-configuration" / "scripts"
 )
 
-_CHAT_SCRIPTS_DIR = Path(__file__).resolve().parent.parent.parent / "workflow-orchestrate" / "scripts"
-
 sys.path.insert(0, str(_MERGE_CONFIG_SCRIPTS_DIR))
-sys.path.insert(0, str(_CHAT_SCRIPTS_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from context_chat import format_entry, new_id, now_timestamp  # noqa: E402
 from merge_config import YamlParseError, build_merged_config  # noqa: E402
 
